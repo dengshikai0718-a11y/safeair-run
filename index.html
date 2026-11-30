@@ -718,6 +718,9 @@ const CONFIG = {
   // grid 與 tools/fetch_rain.py 共用（腳本會從這裡讀取，請勿改成多行）；Mock 情境也用同一組網格。
   RAIN: { url: 'data/rain.json', maxAgeH: 3, slots: 13, hours: 15,
           grid: { lat0: 24.945, lng0: 121.445, dLat: 0.0135, dLng: 0.0149, rows: 22, cols: 17 } },
+  // 點位天氣：由 GitHub Actions 每小時預先抓取所有 SPOTS 的降雨機率、紫外線、體感溫度（tools/fetch_weather.py → data/weather.json）。
+  // 瀏覽器只為目前位置、搜尋地點、地圖選點、自選最愛即時查詢 Open-Meteo；檔案過期（> 3 小時）或缺點位時，缺的點位改由瀏覽器查詢。
+  WEATHER: { url: 'data/weather.json', maxAgeH: 3 },
   TAIPEI_UTC_OFFSET_H: 8,    // 台灣無日光節約時間，固定 UTC+8
   // 地點搜尋（地理編碼）：OpenStreetMap Nominatim 公用服務。使用條款重點（2026-11 查證）：
   // 每秒最多 1 次請求、須能辨識應用程式（瀏覽器會帶 Referer）、不得做自動完成、只能由使用者按下搜尋時觸發。
@@ -1175,6 +1178,71 @@ async function loadWeatherLive(points) {
   return { mode: 'live', sourceName: 'Open-Meteo', byKey, hourKey };
 }
 
+/**
+ * 解析 data/weather.json（純函式）。回傳 { ok: true, hourKey, fetchedAt, hours, idx, byId: { spotId: { rain, uvi, feels } } }，
+ * 或 { ok: false, reason }（'format'｜'stale'｜'hour'）。
+ * - 過期：fetchedAt 距今 > CONFIG.WEATHER.maxAgeH 小時；或檔案的時段不含目前台北整點。
+ * - 點位座標與 SPOTS 不同（例如改過座標、檔案還沒更新）的點位不採用，視為缺少（改由瀏覽器查詢）。
+ * - hours / 各點位的 13 個時段保留在 series 中，供之後「出發時間推薦」使用。
+ */
+function parseWeather(json, now = new Date()) {
+  if (!json || typeof json !== 'object' || !Array.isArray(json.hours) || !json.spots || typeof json.spots !== 'object') return { ok: false, reason: 'format' };
+  const fetchedAt = new Date(json.fetchedAt);
+  if (Number.isNaN(fetchedAt.getTime())) return { ok: false, reason: 'format' };
+  const ageH = (now - fetchedAt) / 3600e3;
+  if (ageH > CONFIG.WEATHER.maxAgeH || ageH < -0.2) return { ok: false, reason: 'stale', fetchedAt };
+  const hourKey = currentTaipeiHourKey(now), idx = json.hours.indexOf(hourKey);
+  if (idx < 0) return { ok: false, reason: 'hour', fetchedAt };
+  const byId = {}, series = {};
+  for (const sp of SPOTS) {
+    const r = json.spots[String(sp.id)];
+    if (!r || Math.abs(r.lat - sp.lat) > 1e-5 || Math.abs(r.lng - sp.lng) > 1e-5) continue;
+    if (![r.rain, r.uvi, r.feels].every(Array.isArray)) continue;
+    byId[sp.id] = { rain: toNum(r.rain[idx]), uvi: toNum(r.uvi[idx]), feels: toNum(r.feels[idx]) };
+    series[sp.id] = { rain: r.rain.slice(idx), uvi: r.uvi.slice(idx), feels: r.feels.slice(idx) };
+  }
+  return { ok: true, hourKey, fetchedAt, hours: json.hours.slice(idx), idx, byId, series };
+}
+
+/** 分配查詢對象（純函式）：檔案有的點位直接採用；其餘（非點位地點、檔案缺少的點位）列入 need 由瀏覽器查詢 */
+function splitWeatherPoints(points, file) {
+  const byKey = {}, need = [];
+  let fromFile = 0;
+  for (const p of points) {
+    const v = p.spotId !== undefined && file && file.ok ? file.byId[p.spotId] : null;
+    if (v) { byKey[p.key] = v; fromFile++; } else need.push(p);
+  }
+  return { byKey, need, fromFile, missingSpots: need.filter((p) => p.spotId !== undefined).length };
+}
+
+/**
+ * 即時氣象（階段 D+）：
+ * 1. 讀 data/weather.json（Actions 預先抓取）取得所有點位的天氣；
+ * 2. 瀏覽器只為「目前位置、搜尋地點、地圖選點、自選最愛」＋檔案缺少的點位查詢 Open-Meteo（沒有就不發請求）；
+ * 3. 退回規則：點位（檔案缺的部分）即時查詢也失敗 → 丟出錯誤，由 refreshData 改用「正常」Mock（同以前）；
+ *    只有非點位地點查詢失敗 → 那些地點的天氣為缺值（資訊卡標示「部分資料暫缺」），點位照常使用檔案。
+ * fetchFile / fetchLive 可注入（測試用）。
+ */
+async function loadWeatherCombined(points, now = new Date(),
+  { fetchFile = () => fetchJson(`${CONFIG.WEATHER.url}?t=${Date.now()}`), fetchLive = loadWeatherLive } = {}) {
+  let file = null, fileReason = null;
+  try { file = parseWeather(await fetchFile(), now); if (!file.ok) { fileReason = file.reason; file = null; } }
+  catch (e) { fileReason = (e && e.code) || 'network'; }
+  const { byKey, need, fromFile, missingSpots } = splitWeatherPoints(points, file);
+  const notes = [];
+  if (need.length) {
+    try {
+      Object.assign(byKey, (await fetchLive(need)).byKey);
+    } catch (e) {
+      if (missingSpots) throw e; // 點位也拿不到 → 整體改用 Mock（refreshData 處理）
+      for (const p of need) byKey[p.key] = { rain: null, uvi: null, feels: null };
+      notes.push(`目前位置／搜尋地點／自選最愛的即時氣象查詢失敗（${describeFailure('Open-Meteo', e)}），這些地點顯示「部分資料暫缺」`);
+    }
+  }
+  return { mode: 'live', sourceName: 'Open-Meteo', byKey, hourKey: currentTaipeiHourKey(now),
+           file: file ? { fetchedAt: file.fetchedAt, spots: fromFile } : null, fileReason, liveCount: need.length, missingSpots, notes };
+}
+
 /** 產生 Mock 測站：背景測站＋跑點錨點測站（時間戳記為最近 15 分鐘內） */
 function buildMockStations(scenarioId, now = new Date()) {
   const sc = MOCK_SCENARIOS[scenarioId];
@@ -1260,7 +1328,7 @@ async function refreshData() {
   let pm, wx;
 
   if (mode === 'live') {
-    const [pmRes, wxRes] = await Promise.allSettled([loadPm25Live(), loadWeatherLive(points)]);
+    const [pmRes, wxRes] = await Promise.allSettled([loadPm25Live(), loadWeatherCombined(points)]);
     pm = pmRes.status === 'fulfilled' ? pmRes.value
        : { mode: 'mock', sourceName: 'Mock', stations: buildMockStations('normal'), reasons: pmRes.reason.reasons || [describeFailure('PM2.5 資料來源', pmRes.reason)] };
     wx = wxRes.status === 'fulfilled' ? wxRes.value
@@ -1310,6 +1378,7 @@ function computeReadings() {
 }
 
 /** 資料來源狀態（供介面標記與原因說明） */
+const WEATHER_FILE_REASON = { stale: '已過期（超過 3 小時）', hour: '沒有目前整點的預報', format: '格式錯誤', network: '讀取失敗', timeout: '讀取逾時', http: '讀取失敗', parse: '格式錯誤' };
 function getSourceStatus() {
   const d = state.data;
   if (!d) return { kind: 'loading', label: '載入中…', reasons: ['正在取得資料'] };
@@ -1320,9 +1389,16 @@ function getSourceStatus() {
     : `PM2.5：${d.pm.reasons.join('；')}，目前為展示數據`);
   if (d.pm.mode === 'live' && d.pm.credit) reasons.push(d.pm.credit);
   reasons.push('降雨：Open-Meteo（open-meteo.com）氣象預報，CC BY 4.0');
-  reasons.push(d.wx.mode === 'live'
-    ? `氣象：即時資料（Open-Meteo，${d.wx.hourKey.slice(11)} 整點預報）`
-    : `氣象：${d.wx.reasons.join('；')}，目前為展示數據`);
+  if (d.wx.mode === 'live') {
+    const w = d.wx;
+    reasons.push(w.file
+      ? `點位天氣：Open-Meteo（GitHub Actions 每小時預先抓取，資料時間 ${formatTaipei(w.file.fetchedAt)}，${w.hourKey.slice(11)} 整點預報）`
+      : `點位天氣：預先抓取的檔案${WEATHER_FILE_REASON[w.fileReason] || '無法讀取'}，改由瀏覽器即時查詢 Open-Meteo（${w.hourKey.slice(11)} 整點預報）`);
+    if (w.file && w.missingSpots) reasons.push(`另有 ${w.missingSpots} 個點位不在預先抓取的檔案中，改由瀏覽器即時查詢`);
+    reasons.push(...(w.notes || []));
+  } else {
+    reasons.push(`氣象：${d.wx.reasons.join('；')}，目前為展示數據`);
+  }
   const liveCount = (d.pm.mode === 'live') + (d.wx.mode === 'live');
   if (liveCount === 2) return { kind: 'live', label: '即時資料', reasons };
   return { kind: 'offline', label: liveCount === 0 ? '離線 / 展示模式' : '部分離線 / 展示模式', reasons };
@@ -2013,6 +2089,41 @@ function runTests() {
       state.selectedId = keep.sel; state.cardFocus = keep.focus; state.searchPlace = keep.place;
       render();
     }
+  }
+  // ---- 階段 D+：點位天氣檔（data/weather.json）----
+  {
+    const now = new Date('2026-11-30T06:20:00Z'); // 台北 14:20
+    const hrs = Array.from({ length: 15 }, (_, i) => hourKeyShift('2026-11-30T14:00', i));
+    const mk = (over = {}) => {
+      const spots = {};
+      for (const sp of SPOTS) spots[sp.id] = { lat: sp.lat, lng: sp.lng, rain: hrs.map((_, i) => i * 5), uvi: hrs.map(() => 3.2), feels: hrs.map(() => 22.5) };
+      return { fetchedAt: '2026-11-30T05:50:00Z', hours: hrs, spots, ...over };
+    };
+    const ok = parseWeather(mk(), now);
+    t('weather.json：有效檔案可用', ok.ok, true);
+    t('weather.json：取目前整點的值', JSON.stringify(ok.byId[1]), JSON.stringify({ rain: 0, uvi: 3.2, feels: 22.5 }));
+    t('weather.json：21 個點位都有', Object.keys(ok.byId).length, SPOTS.length);
+    t('weather.json：保留未來 12 小時（13 個時段以上）', ok.series[1].rain.length >= 13, true);
+    const later = parseWeather(mk(), new Date('2026-11-30T08:05:00Z')); // 台北 16:05 → 第 3 個時段
+    t('weather.json：整點換了取下一個時段', later.ok && later.byId[1].rain, 10);
+    t('weather.json：超過 3 小時 → 過期', parseWeather(mk({ fetchedAt: '2026-11-30T03:10:00Z' }), now).reason, 'stale');
+    t('weather.json：沒有目前整點 → 不可用', parseWeather(mk({ hours: hrs.map((h) => hourKeyShift(h, 5)) }), now).reason, 'hour');
+    t('weather.json：格式錯誤', parseWeather({ foo: 1 }, now).reason, 'format');
+    t('weather.json：fetchedAt 無效', parseWeather(mk({ fetchedAt: 'x' }), now).reason, 'format');
+    const miss = mk(); delete miss.spots[21]; miss.spots[1].lat += 0.001;
+    const pm = parseWeather(miss, now);
+    t('weather.json：缺少的點位、座標不符的點位不採用', `${pm.ok}|${1 in pm.byId}|${21 in pm.byId}|${Object.keys(pm.byId).length}`, `true|false|false|${SPOTS.length - 2}`);
+    const pts = [...SPOTS.map((sp) => ({ key: `spot-${sp.id}`, spotId: sp.id, lat: sp.lat, lng: sp.lng })),
+                 { key: 'user', lat: 25.04, lng: 121.51 }, { key: 'search', lat: 25.05, lng: 121.52 }, { key: 'fav-a', lat: 25.06, lng: 121.53 }];
+    const sOk = splitWeatherPoints(pts, ok);
+    t('瀏覽器查詢對象：只有目前位置、搜尋地點、自選最愛', sOk.need.map((p) => p.key).join(), 'user,search,fav-a');
+    t('瀏覽器查詢對象：點位全部取自檔案', sOk.fromFile, SPOTS.length);
+    t('瀏覽器查詢對象：沒有其他地點時不發請求（need 為空）', splitWeatherPoints(pts.filter((p) => p.spotId !== undefined), ok).need.length, 0);
+    const sMiss = splitWeatherPoints(pts, pm);
+    t('瀏覽器查詢對象：檔案缺的點位也查', sMiss.need.map((p) => p.key).join(), 'spot-1,spot-21,user,search,fav-a');
+    t('瀏覽器查詢對象：檔案不可用 → 全部查', splitWeatherPoints(pts, { ok: false }).need.length, pts.length);
+    t('Mock 情境不讀 weather.json', state.dataMode === 'live' || !performance.getEntriesByType('resource').some((e) => e.name.includes('weather.json')), true);
+    t('Mock 情境不查 Open-Meteo', state.dataMode === 'live' || !performance.getEntriesByType('resource').some((e) => e.name.includes('open-meteo')), true);
   }
   // ---- 長按選點偵測器（假時鐘）----
   {
@@ -4247,7 +4358,7 @@ window.SafeAir = {
   SPOTS, SPORTS, setSport, visibleSpots, sportText, spotArea, loadSport, SPORT_KEY, buildMockWeather, CONFIG, PM25_SOURCES, state, getFavStore: () => favStore, createFavStore, validateFavName, haversine, selectSpot,
   idwEstimate, moenvAdapter, lassAdapter, cleanStations, refreshData, setDataMode, currentTaipeiHourKey,
   classifyIndicator, evaluate, adviceFor, runTests, contrastRatio,
-  setLayer, getLayer: () => layerMode, getRain: () => state.rain, parseRain, rainStateFrom, buildMockRain, rainInterp, rainLevel, rainAreaShare, RAIN_COLORS, pointInPolygon, TAIPEI_OUTLINE, districtOf, buildPickPlace, pickAt, createLongPressDetector, setMonitoring, testNotification, monitorCheck, cooldownRemainingMin, clearCooldowns, shouldNotifyTransition, describeCause, recommendSpots, selectSearchPlace, geocode, clearSelection, setHeatmap, getHeatStats: () => heatField && heatField.stats, getHeatField: () => heatField, heatValueAt, heatPixelAt, buildHeatField,
+  parseWeather, splitWeatherPoints, loadWeatherCombined, weatherPoints, setLayer, getLayer: () => layerMode, getRain: () => state.rain, parseRain, rainStateFrom, buildMockRain, rainInterp, rainLevel, rainAreaShare, RAIN_COLORS, pointInPolygon, TAIPEI_OUTLINE, districtOf, buildPickPlace, pickAt, createLongPressDetector, setMonitoring, testNotification, monitorCheck, cooldownRemainingMin, clearCooldowns, shouldNotifyTransition, describeCause, recommendSpots, selectSearchPlace, geocode, clearSelection, setHeatmap, getHeatStats: () => heatField && heatField.stats, getHeatField: () => heatField, heatValueAt, heatPixelAt, buildHeatField,
 };
 
 bootstrap();
