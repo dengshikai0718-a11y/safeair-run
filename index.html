@@ -234,6 +234,8 @@ button { font: inherit; color: inherit; }
 .heat-btn:not([data-layer="off"]) { background: var(--text); color: #fff; }
 .heat-btn.sport-btn { background: var(--surface); color: var(--text); } /* 運動模式按鈕不是圖層開關，維持白底 */
 .heat-btn.sport-btn:hover { background: var(--hover); }
+/* 最愛清單開啟時：按鈕改為深色（與圖層按鈕在熱力圖開啟時的外觀一致），關閉時恢復 */
+#favBtn[aria-expanded="true"], #favBtn[aria-expanded="true"]:hover { background: var(--text); color: #fff; }
 .ctl-row { display: flex; gap: 8px; align-items: flex-start; }
 #favCtl { display: none; } /* 寬螢幕不顯示（最愛在側邊欄） */
 .fav-ctl-btn { position: relative; }
@@ -296,6 +298,8 @@ button { font: inherit; color: inherit; }
 .metric.is-link:active { background: var(--line); }
 .metric.is-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .metric .m-go { width: 14px; height: 14px; margin-left: auto; color: var(--text-2); }
+.metric.is-on .m-go { color: var(--focus); stroke-width: 2.6; } /* 對應的熱力圖開啟中：圖示用強調色（再點一次會關閉） */
+.metric.is-on { border-color: var(--focus); }
 .card-desc { margin: 0; font-size: 13px; color: var(--text); line-height: 1.5; }
 .card-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
 .card-tags span { padding: 2px 8px; border-radius: 10px; background: var(--hover); font-size: 12px; color: var(--text); }
@@ -2665,29 +2669,42 @@ function runTests() {
         t('格子：紫外線、體感溫度格不可點（沒有 role、tabindex、點擊外觀）', ['紫外線', '體感溫度'].every((k) => !mt(k).hasAttribute('role') && !mt(k).hasAttribute('tabindex') && !mt(k).dataset.openLayer && !mt(k).classList.contains('is-link') && getComputedStyle(mt(k)).cursor !== 'pointer'), true);
         t('格子：PM2.5、降雨機率格有手指游標與圖層小圖示', ['PM2.5', '降雨機率'].every((k) => getComputedStyle(mt(k)).cursor === 'pointer' && !!mt(k).querySelector('.m-go')), true);
         mt('紫外線').click(); mt('體感溫度').click();
+        const on = (k) => mt(k).classList.contains('is-on') && mt(k).getAttribute('aria-pressed') === 'true';
+        const off = (k) => !mt(k).classList.contains('is-on') && mt(k).getAttribute('aria-pressed') === 'false';
+        t('格子：圖層關閉時兩格都是「未開啟」外觀（說明為「開啟…熱力圖」）', off('PM2.5') && off('降雨機率') && mt('PM2.5').title === '開啟PM2.5熱力圖' && mt('降雨機率').title === '開啟降雨機率熱力圖', true);
+        mt('紫外線').click(); mt('體感溫度').click();
         t('格子：點紫外線、體感溫度不做任何事（圖層維持關閉）', layerMode, 'off');
         mt('PM2.5').click();
-        t('格子：點 PM2.5 → 開啟 PM2.5 熱力圖', layerMode, 'pm25');
-        selectSpot(1, { pan: false });
+        t('格子：PM2.5 熱力圖未開啟 → 點 PM2.5 開啟', layerMode, 'pm25');
+        t('格子：開啟後 PM2.5 格切換為強調色（is-on、aria-pressed）、降雨格不變，且說明改為「關閉…」', on('PM2.5') && off('降雨機率') && mt('PM2.5').title === '關閉PM2.5熱力圖' && mt('PM2.5').getAttribute('aria-label').includes('，關閉PM2.5熱力圖'), true);
+        t('格子：強調色圖示與一般圖示的顏色不同', getComputedStyle(mt('PM2.5').querySelector('.m-go')).color !== getComputedStyle(mt('降雨機率').querySelector('.m-go')).color, true);
         mt('PM2.5').click();
-        t('格子：已經是 PM2.5 時再點，不會關閉圖層', layerMode, 'pm25');
-        state.rainSlot = 5; selectSpot(1, { pan: false });
+        t('格子：PM2.5 熱力圖已開啟 → 再點 PM2.5 關閉', layerMode, 'off');
+        t('格子：關閉後恢復未開啟外觀', off('PM2.5') && mt('PM2.5').title === '開啟PM2.5熱力圖', true);
+        mt('PM2.5').click(); mt('降雨機率').click();
+        t('格子：目前是 PM2.5 熱力圖 → 點降雨機率 → 切換為降雨機率熱力圖（滑桿在「現在」）', `${layerMode}|${state.rainSlot}|${on('降雨機率') && off('PM2.5')}`, 'rain|0|true');
+        state.rainSlot = 4; renderRainUi();
         mt('降雨機率').click();
-        t('格子：點降雨機率 → 開啟降雨機率熱力圖、時間滑桿在「現在」', `${layerMode}|${state.rainSlot}|${document.getElementById('rainSlider') ? document.getElementById('rainSlider').value : '無滑桿'}`, 'rain|0|0');
-        state.rainSlot = 4; renderRainUi(); selectSpot(1, { pan: false });
+        t('格子：降雨機率熱力圖已開啟 → 再點降雨機率關閉', layerMode, 'off');
         mt('降雨機率').click();
-        t('格子：已在降雨圖層、滑桿在其他時段時再點 → 滑桿拉回「現在」', `${layerMode}|${state.rainSlot}`, 'rain|0');
-        selectSpot(1, { pan: false });
-        mt('PM2.5').click();
-        t('格子：從降雨圖層點 PM2.5 → 切到 PM2.5 圖層', layerMode, 'pm25');
-        selectSpot(1, { pan: false });
+        t('格子：再點降雨機率重新開啟 → 滑桿回到「現在」', `${layerMode}|${state.rainSlot}|${document.getElementById('rainSlider') ? document.getElementById('rainSlider').value : '無滑桿'}`, 'rain|0|0');
+        state.rainSlot = 5; renderRainUi();
+        mt('PM2.5').click(); mt('降雨機率').click();
+        t('格子：從 PM2.5 圖層切到降雨機率 → 滑桿回到「現在」（即使先前停在其他時段）', `${layerMode}|${state.rainSlot}`, 'rain|0');
         mt('降雨機率').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-        t('格子：鍵盤 Enter 也能開啟', layerMode, 'rain');
+        t('格子：鍵盤 Enter 也能切換（開著時關閉）', layerMode, 'off');
+        mt('降雨機率').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+        t('格子：鍵盤 Space 也能切換（關著時開啟）', layerMode, 'rain');
+        setLayer('pm25'); selectSpot(1, { pan: false });
+        t('格子：重新產生資訊卡時，圖層已開啟的格子一開始就是強調色', on('PM2.5') && off('降雨機率'), true);
+        t('熱力圖圖層用圖層選單關閉時，格子同步恢復', (() => { setLayer('off'); return off('PM2.5') && off('降雨機率'); })(), true);
         // 其他資訊卡（目前位置之外的地點、籃球有遮雨棚）也適用
-        setLayer('off'); state.userPos = state.userPos || null;
+        setLayer('off');
         const kp = state.sport; setSport('basketball'); selectSpot(22, { pan: false });
         mt('降雨機率').click();
-        t('格子：籃球資訊卡（有遮雨棚、降雨不計入）的降雨機率格也能開圖層', layerMode, 'rain');
+        t('格子：籃球資訊卡（有遮雨棚、降雨不計入）的降雨機率格也能切換圖層', layerMode, 'rain');
+        mt('降雨機率').click();
+        t('格子：籃球資訊卡再點一次關閉', layerMode, 'off');
         setSport(kp);
         // 窄螢幕：Sheet 展開時點格子，Sheet 先收合
         if (isNarrow()) {
@@ -2716,6 +2733,34 @@ function runTests() {
       const p4 = planPlaceWeather([...pts(2), ...pts(3, 'fav-new')], cache, H);
       t('最愛天氣：新加入的最愛才需要查詢（其餘取自快取）', `${Object.keys(p4.byKey).length}|${p4.batches[0].map((p) => p.key).join()}`, '2|fav-new0,fav-new1,fav-new2');
     }
+  }
+  // ---- 最愛按鈕開啟狀態、縮放按鈕移除（階段 G 提前完成）----
+  {
+    const $ = (id) => document.getElementById(id);
+    const bg = (el) => getComputedStyle(el).backgroundColor, fg = (el) => getComputedStyle(el).color;
+    const prevLayer = layerMode;
+    closeMenus(); setLayer('off');
+    const closedBg = bg($('favBtn')), sportBg = bg($('sportBtn'));
+    t('最愛按鈕：清單關閉時為一般外觀（與運動模式按鈕相同的白底）', closedBg === sportBg, true);
+    setLayer('pm25');
+    const darkBg = bg($('heatBtn')), darkFg = fg($('heatBtn'));
+    setLayer(prevLayer === 'pm25' ? 'off' : prevLayer);
+    toggleFavMenu(true);
+    t('最愛按鈕：清單開啟時改為深色（與圖層按鈕在熱力圖開啟時的底色、字色相同）', `${bg($('favBtn')) === darkBg}|${fg($('favBtn')) === darkFg}|${$('favBtn').getAttribute('aria-expanded')}`, 'true|true|true');
+    t('最愛按鈕：深色與一般外觀不同', bg($('favBtn')) !== closedBg, true);
+    toggleFavMenu(false);
+    t('最愛按鈕：清單關閉後恢復原樣', bg($('favBtn')), closedBg);
+    toggleFavMenu(true); toggleSportMenu(true);
+    t('最愛按鈕：開別的選單導致清單關閉時，按鈕恢復原樣', bg($('favBtn')) === closedBg, true);
+    closeMenus();
+    // 縮放按鈕移除；其他縮放操作維持啟用
+    t('縮放：地圖上沒有 ＋／－ 縮放按鈕', document.querySelector('.leaflet-control-zoom') === null && !map.zoomControl, true);
+    t('縮放：定位按鈕仍在', !!document.querySelector('.leaflet-bottom.leaflet-right button[aria-label="回到我的位置"]'), true);
+    t('縮放：雙指縮放（touchZoom）、滾輪、雙擊、Shift 框選縮放、鍵盤都維持啟用', [map.touchZoom, map.scrollWheelZoom, map.doubleClickZoom, map.boxZoom, map.keyboard].every((h) => h && h.enabled()), true);
+    t('縮放：縮放範圍沒有被限制（minZoom／maxZoom 可到 19）', map.getMaxZoom() >= 19 && map.getMinZoom() <= 12, true);
+    const zOrig = map.getZoom(), z0 = Math.round(zOrig); map.setZoom(z0, { animate: false }); map.setZoom(z0 + 1, { animate: false });
+    t('縮放：程式／手勢縮放仍可改變縮放等級', map.getZoom(), z0 + 1);
+    map.setZoom(zOrig, { animate: false });
   }
   // ---- 階段 D+：點位天氣檔（data/weather.json）----
   {
@@ -2919,12 +2964,11 @@ function initMap() {
   map = L.map('map', {
     center: CONFIG.DEFAULT_CENTER,
     zoom: CONFIG.DEFAULT_ZOOM,
-    zoomControl: false,
+    zoomControl: false,   // 不顯示 ＋／－ 縮放按鈕：手機雙指縮放；電腦滑鼠滾輪、雙擊、Shift＋拖曳框選、鍵盤 ＋／－ 都維持啟用
+    scrollWheelZoom: true, doubleClickZoom: true, touchZoom: true, boxZoom: true, keyboard: true,
     attributionControl: true,
   });
-  // 右下角：先加「回到我的位置」再加縮放鈕（Leaflet 底部角落由下往上堆疊，定位鈕會在最下方、拇指最易點）
-  addLocateControl();
-  L.control.zoom({ position: 'bottomright', zoomInTitle: '放大', zoomOutTitle: '縮小' }).addTo(map);
+  addLocateControl(); // 右下角：回到我的位置
 
   // 主圖層：CARTO 淺色無標籤
   L.tileLayer(CONFIG.TILE_BASE, {
@@ -3320,8 +3364,10 @@ function metricHtml(ind, reading, ev) {
   // PM2.5、降雨機率有對應的熱力圖：整格可點（直接開啟該圖層）；紫外線、體感溫度沒有熱力圖，維持一般格子（不可點）
   const layer = METRIC_LAYER[ind.key];
   const valTxt = v === null || v === undefined ? '無資料' : `${fmtVal(v, ind.digits)} ${ind.unit}`;
-  const link = layer ? ` role="button" tabindex="0" data-open-layer="${layer}" title="開啟${LAYER_NAMES[layer]}熱力圖" aria-label="${ind.label} ${valTxt}，開啟${LAYER_NAMES[layer]}熱力圖"` : '';
-  return `<div class="metric ${cls}${ign ? ' is-ignored' : ''}${layer ? ' is-link' : ''}"${link}>
+  const on = !!layer && layerMode === layer;
+  const act = on ? '關閉' : '開啟';
+  const link = layer ? ` role="button" tabindex="0" data-open-layer="${layer}" aria-pressed="${on}" title="${act}${LAYER_NAMES[layer]}熱力圖" aria-label="${ind.label} ${valTxt}，${act}${LAYER_NAMES[layer]}熱力圖"` : '';
+  return `<div class="metric ${cls}${ign ? ' is-ignored' : ''}${layer ? ' is-link' : ''}${on ? ' is-on' : ''}"${link}>
     <div class="m-label"><span class="lv-dot" role="img" aria-label="${LEVEL_TEXT[ign ? 'ignored' : lv || 'none']}"></span>${ind.label}${ign ? '<small class="m-ign">不計入</small>' : ''}${layer ? iconSvg('i-layers', 'm-go') : ''}</div>
     <div class="m-val num">${fmtVal(v, ind.digits)}${v === null || v === undefined ? '' : `<small>${ind.unit}</small>`}</div>
   </div>`;
@@ -4269,17 +4315,28 @@ function setLayer(mode) {
   btn.title = `地圖圖層：${desc}`;
   document.querySelectorAll('#layerMenu [data-layer]').forEach((el) => el.setAttribute('aria-checked', String(el.dataset.layer === mode)));
   if (mode === 'rain') { renderRainUi(); refreshRain(); } else { renderRainUi(); paintRain(); }
+  syncMetricLayerState();
+}
+/** 資訊卡「PM2.5」「降雨機率」格子的開啟狀態（強調色圖示、aria-pressed、說明文字）隨圖層同步 */
+function syncMetricLayerState() {
+  document.querySelectorAll('.metric[data-open-layer]').forEach((el) => {
+    const layer = el.dataset.openLayer, on = layer === layerMode, act = on ? '關閉' : '開啟';
+    el.classList.toggle('is-on', on);
+    el.setAttribute('aria-pressed', String(on));
+    el.title = `${act}${LAYER_NAMES[layer]}熱力圖`;
+    el.setAttribute('aria-label', el.getAttribute('aria-label').replace(/，(開啟|關閉)/, `，${act}`));
+  });
 }
 /**
- * 點資訊卡的「PM2.5」「降雨機率」格子：直接開啟對應的熱力圖（降雨的時間滑桿停在「現在」）。
- * 已經是該圖層時不會關閉（只把降雨滑桿拉回「現在」）；窄螢幕若 Sheet 展開會先收合，才看得到地圖。
+ * 點資訊卡的「PM2.5」「降雨機率」格子（切換）：該熱力圖未開啟 → 開啟（降雨的時間滑桿在「現在」）；
+ * 已開啟 → 關閉；目前開的是另一種熱力圖 → 切換成這個格子對應的圖層。窄螢幕若 Sheet 展開會先收合，才看得到地圖。
  */
 function openLayerFromMetric(layer) {
   if (!LAYER_NAMES[layer] || layer === 'off') return;
   closeMenus();
+  if (layerMode === layer) { setLayer('off'); return; } // 已開啟 → 再點一次關閉
   if (isNarrow() && state.sheetExpanded) setSheet(false);
-  if (layer === 'rain') state.rainSlot = 0;
-  if (layerMode === layer) { if (layer === 'rain') { renderRainUi(); paintRain(); } return; }
+  if (layer === 'rain') state.rainSlot = 0;             // 開啟（或從另一種熱力圖切換過來）降雨時，滑桿回到「現在」
   setLayer(layer);
 }
 
