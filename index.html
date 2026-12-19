@@ -221,7 +221,7 @@ button { font: inherit; color: inherit; }
    §S7 熱力圖開關與圖例（寬螢幕：地圖右上角；窄螢幕：搜尋列下方右側圓形鈕）
    ===================================================================== */
 #heatCtl {
-  position: absolute; z-index: 1000; top: 12px; right: 12px;
+  position: absolute; z-index: 1010; top: 12px; right: 12px; /* 比降雨時間滑桿（1000）高：展開的選單／最愛清單不被滑桿遮住 */
   display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
 }
 .heat-btn {
@@ -235,6 +235,21 @@ button { font: inherit; color: inherit; }
 .heat-btn.sport-btn { background: var(--surface); color: var(--text); } /* 運動模式按鈕不是圖層開關，維持白底 */
 .heat-btn.sport-btn:hover { background: var(--hover); }
 .ctl-row { display: flex; gap: 8px; align-items: flex-start; }
+#favCtl { display: none; } /* 寬螢幕不顯示（最愛在側邊欄） */
+.fav-ctl-btn { position: relative; }
+.fav-count-dot { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; box-sizing: border-box;
+                 background: var(--fav); color: #fff; border: 2px solid #fff; font: 700 11px/16px var(--font); text-align: center; font-variant-numeric: tabular-nums; }
+.fav-count-dot[hidden] { display: none; }
+/* 最愛清單：外觀比照運動模式／圖層選單；往下展開，最高度避開下方的 Bottom Sheet */
+.fav-menu { position: absolute; top: calc(var(--touch) + 6px); left: 0; z-index: 2; width: min(340px, calc(100vw - 24px));
+            max-height: max(160px, calc(100vh - 178px - var(--sheet-offset) - env(safe-area-inset-top)));
+            overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
+@supports (height: 100dvh) { .fav-menu { max-height: max(160px, calc(100dvh - 178px - var(--sheet-offset) - env(safe-area-inset-top))); } }
+.fav-menu[hidden] { display: none; }
+.fav-menu .fm-title { margin: 4px 8px 2px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.fav-menu .spot-list { padding: 0 0 4px; }
+.fav-menu .fav-empty { margin: 8px 8px 10px; }
+.fav-menu .fav-note { margin: 4px 8px 6px; }
 .ctl-item { position: relative; }
 .layer-menu { position: absolute; top: calc(var(--touch) + 6px); right: 0; z-index: 2; min-width: 168px; padding: 6px; background: var(--surface);
               border-radius: var(--radius); box-shadow: var(--shadow); display: grid; gap: 2px; }
@@ -283,17 +298,21 @@ button { font: inherit; color: inherit; }
 .lg-compact { display: none; }
 @media (max-width: 767.98px) {
   /* 兩顆圓形鈕（運動模式、圖層）＋單行小圖例；放不下時（約 < 380px）小圖例自動換到按鈕下一行 */
-  #heatCtl { top: calc(12px + 48px + 10px + env(safe-area-inset-top)); left: 12px; flex-direction: row-reverse; flex-wrap: wrap;
-             align-items: center; pointer-events: none; }
+  /* 第一排：左側「我的最愛」鈕、右側「運動模式＋圖層」鈕（左右對稱）；第二排：單行小圖例 */
+  #heatCtl { top: calc(12px + 48px + 10px + env(safe-area-inset-top)); left: 12px; right: 12px; flex-direction: row; flex-wrap: wrap;
+             justify-content: space-between; align-items: flex-start; row-gap: 8px; pointer-events: none; }
   #heatCtl > * { pointer-events: auto; }
+  #favCtl { display: block; }
+  .heat-legend { order: 3; flex: 0 0 100%; pointer-events: none; }
+  .heat-legend > * { pointer-events: auto; }
   .heat-btn { width: var(--touch); padding: 0; border-radius: 50%; }
   .heat-btn .label { display: none; }
   .heat-legend { width: auto; padding: 0; background: none; box-shadow: none; border-radius: 0; }
-  .lg-compact { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 0; border-radius: 16px;
+  .lg-compact { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 0; border-radius: 16px;
                 background: var(--surface); box-shadow: var(--shadow); font: 12px var(--font); color: var(--text); cursor: pointer; white-space: nowrap; }
   .lg-compact .sw { width: 12px; height: 12px; border-radius: 3px; }
   .lg-compact span.i { display: inline-flex; align-items: center; gap: 3px; }
-  .heat-legend .lg-full { display: none; position: absolute; top: calc(100% + 8px); right: 0; width: 232px; padding: 12px 14px;
+  .heat-legend .lg-full { display: none; position: absolute; top: calc(100% + 8px); left: 0; width: 232px; padding: 12px 14px;
                           background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
   .heat-legend.expanded .lg-full { display: block; }
   .layer-menu { top: calc(var(--touch) + 6px); }
@@ -469,7 +488,6 @@ button { font: inherit; color: inherit; }
 .fav-item .name .icon { width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; fill: var(--fav); stroke: var(--fav); }
 .fav-note { margin: 0; font-size: 12px; color: var(--text-2); line-height: 1.5; }
 .fav-block-note { margin: 4px 20px 10px; }
-#sheet .fav-block-note { display: none; } /* 窄螢幕的說明放在設定選單，避免重複 */
 
 /* 地圖：跑點標記的小星號、自選點位的星形標記 */
 .spot-marker .fav-badge { position: absolute; top: -5px; right: -5px; width: 18px; height: 18px; border-radius: 50%; background: var(--fav);
@@ -586,6 +604,14 @@ button { font: inherit; color: inherit; }
     <div id="alerts"></div>
     <!-- 熱力圖開關與圖例（§11） -->
     <div id="heatCtl">
+      <!-- 我的最愛（只在窄螢幕顯示；寬螢幕的最愛在側邊欄）：左側圓形星形鈕＋往下展開的清單，與右側的運動模式、圖層鈕同一排 -->
+      <div class="ctl-item" id="favCtl">
+        <button type="button" id="favBtn" class="heat-btn sport-btn fav-ctl-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="favMenu"
+                aria-label="我的最愛（點擊展開）" title="我的最愛">
+          <svg class="icon"><use href="#i-star"/></svg><span class="label">最愛</span><span id="favCount" class="fav-count-dot" hidden></span>
+        </button>
+        <div id="favMenu" class="fav-menu js-favmenu" role="menu" aria-label="我的最愛" hidden></div>
+      </div>
       <div class="ctl-row">
       <!-- 運動模式（單選）：外觀與互動比照圖層選單 -->
       <div class="ctl-item">
@@ -620,7 +646,6 @@ button { font: inherit; color: inherit; }
       <div id="sheetBody" class="sheet-body">
         <div class="js-card" aria-live="polite"></div>
         <div class="sheet-more">
-          <section class="favs js-favs" aria-label="我的最愛"></section>
           <h2 class="sb-section-title js-list-title">跑點列表</h2>
           <ul class="spot-list js-spotlist"></ul>
         </div>
@@ -2338,6 +2363,101 @@ function runTests() {
       render();
     }
   }
+  // ---- 手機版：我的最愛按鈕與清單（階段 G 提前完成；DOM 邏輯，不依賴視窗寬度）----
+  if (state.data && state.dataMode !== 'live') {
+    const realStore = favStore, realWarned = favWarned, keepSport = state.sport, keepPos = state.userPos, keepSheet = state.sheetExpanded;
+    const keep = { sel: state.selectedId, focus: state.cardFocus, place: state.searchPlace, favFocus: state.favFocusId };
+    const m = {};
+    favStore = createFavStore({ getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }).load();
+    const $ = (id) => document.getElementById(id);
+    const rows = () => [...$('favMenu').querySelectorAll('.fav-item')];
+    try {
+      setSport('running'); clearSelection(); state.favEditing = null; state.userPos = null; setSheet(false); closeMenus(); render();
+      t('最愛按鈕：存在、星形圖示、圓形按鈕類別與運動模式按鈕相同', !!$('favBtn') && !!$('favBtn').querySelector('use[href="#i-star"]') && $('favBtn').className.includes('heat-btn') && $('favBtn').className.includes('sport-btn'), true);
+      t('最愛按鈕：與運動模式、圖層按鈕在同一個控制區（#heatCtl）', $('favBtn').closest('#heatCtl') !== null && $('sportBtn').closest('#heatCtl') !== null && $('heatBtn').closest('#heatCtl') !== null, true);
+      t('最愛按鈕：沒有最愛時不顯示數量角標', $('favCount').hidden, true);
+      t('最愛按鈕：初始 aria-expanded 為 false、清單隱藏', `${$('favBtn').getAttribute('aria-expanded')}|${$('favMenu').hidden}`, 'false|true');
+      t('最愛按鈕：Bottom Sheet 內沒有重複的「我的最愛」區塊', document.querySelector('#sheet .js-favs') === null, true);
+      // 空狀態
+      toggleFavMenu(true);
+      t('最愛清單：點按鈕展開', `${$('favBtn').getAttribute('aria-expanded')}|${$('favMenu').hidden}`, 'true|false');
+      t('最愛清單：沒有最愛時顯示提示文字', $('favMenu').textContent.includes('點資訊卡上的 ☆，把常去的地點加入最愛'), true);
+      t('最愛清單：顯示「最愛只存在這台裝置與這個瀏覽器」說明', $('favMenu').textContent.includes('最愛只存在這台裝置與這個瀏覽器'), true);
+      toggleFavMenu(false);
+      // 數量角標與列內容
+      favStore.addSpot(1); favStore.addSpot(2);
+      const pl = favStore.addPlace({ lat: 25.0338, lng: 121.5645, name: '慢跑家', sub: '信義區' }).item;
+      ensureFavWeather(); render();
+      t('最愛按鈕：數量角標顯示 3', `${$('favCount').hidden}|${$('favCount').textContent}`, 'false|3');
+      t('最愛按鈕：aria-label 含數量與模式', $('favBtn').getAttribute('aria-label').includes('慢跑（走路）模式 3 個'), true);
+      toggleFavMenu(true);
+      t('最愛清單：依目前模式列出 3 列（依加入順序）', rows().map((r) => r.querySelector('.name').textContent.trim()).join(), '大安森林公園,大佳河濱公園,慢跑家');
+      t('最愛清單：每列有燈號（圖示＋文字）與名稱', rows().every((r) => r.querySelector('.status-dot svg') && r.querySelector('.st-label').textContent.trim().length > 0), true);
+      t('最愛清單：沒有定位時不顯示距離', rows().some((r) => r.querySelector('.dist')), false);
+      t('最愛清單：列沒有改名／移除按鈕（改名仍在資訊卡）', $('favMenu').querySelector('[data-action="fav-rename"], [data-action="toggle-fav"]') === null, true);
+      toggleFavMenu(false);
+      state.userPos = { lat: 25.04, lng: 121.52, accuracy: 20 }; render(); toggleFavMenu(true);
+      t('最愛清單：有定位時每列顯示距離', rows().every((r) => /^[\d.]+ 公里$/.test(((r.querySelector('.dist') || {}).textContent || '').trim())), true);
+      toggleFavMenu(false); state.userPos = null; render();
+      // 依運動模式篩選
+      setSport('basketball'); render();
+      t('最愛按鈕：切到籃球（沒有最愛）角標消失', $('favCount').hidden, true);
+      favStore.addSpot(21); ensureFavWeather(); render();
+      t('最愛按鈕：籃球模式角標為 1', $('favCount').textContent, '1');
+      toggleFavMenu(true);
+      t('最愛清單：籃球模式只列籃球的最愛', rows().map((r) => r.querySelector('.name').textContent.trim()).join(), '社子大橋下籃球場');
+      t('最愛清單：標題標明目前模式', $('favMenu').querySelector('.fm-title').textContent, '我的最愛・籃球');
+      // 切換運動模式時，清單若開著就關閉
+      setSport('running');
+      t('切換運動模式：開著的最愛清單自動關閉', $('favMenu').hidden && $('favBtn').getAttribute('aria-expanded') === 'false', true);
+      // 點選一列：開啟資訊卡、清單收起
+      toggleFavMenu(true);
+      rows()[0].click();
+      t('點選最愛列：清單自動收起', $('favMenu').hidden, true);
+      t('點選最愛列：開啟該點位的資訊卡', `${state.cardFocus}|${state.selectedId}`, 'spot|1');
+      t('點選最愛列：資訊卡標題為該點位', document.querySelector('.js-card .card-title').textContent, '大安森林公園');
+      toggleFavMenu(true);
+      rows()[2].click();
+      t('點選自選最愛列：開啟該自選點位的資訊卡', `${state.cardFocus}|${state.favFocusId === pl.id}|${document.querySelector('.js-card .card-title').textContent}`, 'fav|true|慢跑家');
+      // 選單互斥
+      toggleLayerMenu(true); toggleFavMenu(true);
+      t('互斥：開最愛清單 → 圖層選單關閉', `${$('layerMenu').hidden}|${$('favMenu').hidden}`, 'true|false');
+      toggleSportMenu(true);
+      t('互斥：開運動模式選單 → 最愛清單關閉', `${$('sportMenu').hidden}|${$('favMenu').hidden}`, 'false|true');
+      toggleLayerMenu(true);
+      t('互斥：開圖層選單 → 運動模式選單關閉', `${$('layerMenu').hidden}|${$('sportMenu').hidden}`, 'false|true');
+      toggleFavMenu(true);
+      t('互斥：開最愛清單 → 只有最愛清單開著', [$('layerMenu'), $('sportMenu'), $('favMenu')].map((e) => e.hidden).join(), 'true,true,false');
+      const sInput = document.querySelector('.search[data-search="mobile"] input'), sList = document.querySelector('.search[data-search="mobile"] .search-list');
+      sInput.value = '大安'; sInput.dispatchEvent(new Event('input', { bubbles: true }));
+      t('互斥：搜尋下拉打開 → 最愛清單關閉', `${sList.hidden}|${$('favMenu').hidden}`, 'false|true');
+      toggleFavMenu(true);
+      t('互斥：開最愛清單 → 搜尋下拉關閉', `${sList.hidden}|${$('favMenu').hidden}`, 'true|false');
+      sInput.value = ''; sInput.dispatchEvent(new Event('input', { bubbles: true }));
+      // Esc 與點清單外
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      t('Esc 可關閉最愛清單', $('favMenu').hidden, true);
+      toggleFavMenu(true);
+      document.body.click();
+      t('點清單外的地方關閉最愛清單', $('favMenu').hidden, true);
+      toggleFavMenu(true);
+      $('favMenu').querySelector('.fm-title').click();
+      t('點清單內的標題不會關閉', $('favMenu').hidden, false);
+      // Bottom Sheet
+      toggleFavMenu(false); setSheet(true); toggleFavMenu(true);
+      t('Bottom Sheet 展開時開最愛清單 → Sheet 先收合（清單不被遮住）', `${state.sheetExpanded}|${$('favMenu').hidden}`, 'false|false');
+      setSheet(true);
+      t('Bottom Sheet 展開 → 最愛清單關閉', $('favMenu').hidden, true);
+    } finally {
+      favStore = realStore; favWarned = realWarned;
+      closeMenus(); setSheet(keepSheet);
+      setSport(keepSport); state.userPos = keepPos;
+      state.favEditing = null; state.favFocusId = keep.favFocus;
+      clearSelection();
+      state.selectedId = keep.sel; state.cardFocus = keep.focus; state.searchPlace = keep.place;
+      render();
+    }
+  }
   // ---- 階段 D+：點位天氣檔（data/weather.json）----
   {
     const now = new Date('2026-11-30T06:20:00Z'); // 台北 14:20
@@ -3205,6 +3325,7 @@ function initSearch(root) {
   let seq = 0;          // 查詢序號：輸入改變或重新查詢時，舊結果作廢
 
   const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); active = -1; };
+  searchClosers.push(close);
   const selectable = (i) => rows[i] && rows[i].type !== 'msg';
   const paint = () => {
     list.querySelectorAll('li[data-i]').forEach((li) => li.setAttribute('aria-selected', String(Number(li.dataset.i) === active)));
@@ -3219,6 +3340,7 @@ function initSearch(root) {
       const sub = r.type === 'result' ? r.place.sub : r.sub;
       return `<li role="option" id="${list.id}-${i}" data-i="${i}" aria-selected="false"><span class="s-kind">${kind}</span>${escapeHtml(label)}<span class="s-sub">${escapeHtml(sub || '')}</span></li>`;
     }).join('');
+    closeMenus(); // 搜尋下拉打開時，關閉地圖上的選單（同一時間只開一個）
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
     active = -1;
@@ -3261,7 +3383,7 @@ function initSearch(root) {
   };
 
   input.addEventListener('input', update);
-  input.addEventListener('focus', () => { if (list.hidden) update(); });
+  input.addEventListener('focus', () => { closeMenus(); if (list.hidden) update(); });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (list.hidden) update();
@@ -3302,6 +3424,7 @@ function updateSheetOffset(h) {
 function setSheet(expanded) {
   const sheet = document.getElementById('sheet');
   state.sheetExpanded = !!expanded;
+  if (expanded) closeMenus(); // 展開的 Sheet 會蓋住選單：先關閉
   sheet.style.height = '';
   sheet.classList.toggle('expanded', state.sheetExpanded);
   document.body.classList.toggle('sheet-open', state.sheetExpanded);
@@ -3318,6 +3441,7 @@ function initSheet() {
   let startY = 0, startH = 0, h = 0, drag = false, moved = false;
   const max = () => window.innerHeight * 0.8;
   handle.addEventListener('pointerdown', (e) => {
+    closeMenus();
     drag = true; moved = false; startY = e.clientY; startH = sheet.offsetHeight; h = startH;
     handle.setPointerCapture(e.pointerId);
     sheet.classList.add('dragging');
@@ -3874,10 +3998,28 @@ function toggleMenu(menuId, btnId, open) {
   const willOpen = open === undefined ? menu.hidden : open;
   menu.hidden = !willOpen;
   btn.setAttribute('aria-expanded', String(willOpen));
-  if (willOpen) { const cur = menu.querySelector('[aria-checked="true"]'); if (cur) cur.focus(); }
+  if (willOpen) { const cur = menu.querySelector('[aria-checked="true"], [aria-current="true"], .fav-item'); if (cur) cur.focus(); }
 }
-function toggleLayerMenu(open) { if (open !== false) toggleSportMenu(false); toggleMenu('layerMenu', 'heatBtn', open); }
-function toggleSportMenu(open) { if (open !== false) toggleMenu('layerMenu', 'heatBtn', false); toggleMenu('sportMenu', 'sportBtn', open); }
+/** 地圖上的三個選單（圖層、運動模式、我的最愛）與搜尋下拉：同一時間只能開一個，打開其中一個會關閉其他 */
+const MENUS = { layer: ['layerMenu', 'heatBtn'], sport: ['sportMenu', 'sportBtn'], fav: ['favMenu', 'favBtn'] };
+const searchClosers = [];
+function closeSearchLists() { searchClosers.forEach((f) => f()); }
+function closeMenus(except) {
+  for (const [k, [m, b]] of Object.entries(MENUS)) if (k !== except) toggleMenu(m, b, false);
+}
+function openMenu(key, open) {
+  const [m, b] = MENUS[key];
+  const willOpen = open === undefined ? document.getElementById(m).hidden : open;
+  if (willOpen) {
+    closeMenus(key);
+    closeSearchLists();
+    if (key === 'fav' && state.sheetExpanded) setSheet(false); // 清單展開時不被 Bottom Sheet 遮住
+  }
+  toggleMenu(m, b, willOpen);
+}
+function toggleLayerMenu(open) { openMenu('layer', open); }
+function toggleSportMenu(open) { openMenu('sport', open); }
+function toggleFavMenu(open) { openMenu('fav', open); }
 
 /** 運動模式按鈕與選單的外觀 */
 function renderSportControl() {
@@ -3901,6 +4043,7 @@ function setSport(sport, { toast = false, render: doRender = true } = {}) {
   if (!SPORTS[sport] || sport === state.sport) return false;
   state.sport = sport;
   saveSport(sport);
+  toggleMenu('favMenu', 'favBtn', false); // 切換運動模式時，最愛清單若開著就關閉
   if (state.cardFocus === 'spot') {
     const cur = SPOTS.find((x) => x.id === state.selectedId);
     if (!cur || !cur.sports.includes(sport)) { state.selectedId = null; state.cardFocus = null; }
@@ -3948,6 +4091,16 @@ function initHeatControl() {
   L.DomEvent.disableClickPropagation(document.getElementById('rainBar'));
   document.getElementById('heatBtn').addEventListener('click', () => toggleLayerMenu());
   document.getElementById('sportBtn').addEventListener('click', () => toggleSportMenu());
+  document.getElementById('favBtn').addEventListener('click', () => toggleFavMenu());
+  // 最愛清單：點一列 → 地圖移到該點位並開啟資訊卡、清單收起（改名仍在資訊卡進行）
+  document.getElementById('favMenu').addEventListener('click', (e) => {
+    const row = e.target.closest('.fav-item');
+    if (!row) return;
+    toggleFavMenu(false);
+    selectFavorite(row.dataset.fav);
+  });
+  // 點到控制區內的非選單處（例如圖例）也關閉所有選單
+  ctl.addEventListener('click', (e) => { if (!e.target.closest('.ctl-item')) closeMenus(); });
   document.getElementById('sportMenu').addEventListener('click', (e) => {
     const item = e.target.closest('[data-sport]');
     if (!item) return;
@@ -3962,24 +4115,26 @@ function initHeatControl() {
     setLayer(item.dataset.layer);
     document.getElementById('heatBtn').focus();
   });
-  for (const id of ['layerMenu', 'sportMenu']) {
+  for (const id of ['layerMenu', 'sportMenu', 'favMenu']) {
     document.getElementById(id).addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
       e.preventDefault();
-      const items = [...document.querySelectorAll(`#${id} [role="menuitemradio"]`)];
+      const items = [...document.querySelectorAll(`#${id} [role="menuitemradio"], #${id} .fav-item`)];
       const i = items.indexOf(document.activeElement);
       items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
     });
   }
   document.addEventListener('click', (e) => {
     const item = e.target.closest('.ctl-item');
-    if (!item || !item.contains(document.getElementById('layerMenu'))) toggleMenu('layerMenu', 'heatBtn', false);
-    if (!item || !item.contains(document.getElementById('sportMenu'))) toggleMenu('sportMenu', 'sportBtn', false);
+    for (const [m, b] of Object.values(MENUS)) {
+      if (!item || !item.contains(document.getElementById(m))) toggleMenu(m, b, false); // 點選單外的地方 → 關閉
+    }
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (!document.getElementById('layerMenu').hidden) { toggleLayerMenu(false); document.getElementById('heatBtn').focus(); }
-    if (!document.getElementById('sportMenu').hidden) { toggleSportMenu(false); document.getElementById('sportBtn').focus(); }
+    for (const [m, b] of Object.values(MENUS)) {
+      if (!document.getElementById(m).hidden) { toggleMenu(m, b, false); document.getElementById(b).focus(); }
+    }
   });
   renderSportControl();
   document.getElementById('rainBar').addEventListener('input', (e) => {
@@ -4245,29 +4400,47 @@ function renderFavWarn() {
   document.querySelectorAll('.js-fav-warn').forEach((el) => { el.hidden = favStore.storageOk; el.textContent = favStore.storageOk ? '' : FAV_MSG.noStorage; });
 }
 
-/** 「我的最愛」區塊（側邊欄與 Bottom Sheet 各一份）：燈號（色彩＋圖示＋文字）、名稱、與使用者的距離；依加入順序 */
-function renderFavorites() {
-  const items = favStore.items;
-  const pos = state.userPos;
-  const head = `<h2 class="sb-section-title">我的最愛・${SPORTS[state.sport].label} <span class="fav-count-badge num">${items.length}/${FAV.max}</span></h2>`;
-  let body;
-  if (!items.length) {
-    body = '<p class="fav-empty">點資訊卡上的 ☆，把常去的地點加入最愛</p>';
-  } else {
-    body = `<ul class="spot-list fav-list">${items.map((f) => {
-      const info = favInfo(f), meta = STATUS_META[info.status];
-      const dist = pos ? `<span class="dist num">${formatKm(haversine(pos.lat, pos.lng, info.lat, info.lng))}</span>` : '';
-      const cur = (state.cardFocus === 'spot' && f.kind === 'spot' && state.selectedId === f.spotId) || (state.cardFocus === 'fav' && state.favFocusId === f.id);
-      return `<li><button type="button" class="fav-item spot-item-like ${meta.cls}" data-fav="${f.id}" aria-current="${cur}">
+/** 最愛清單的一列：燈號（色彩＋圖示＋文字）、名稱、與使用者的距離（無定位時不顯示） */
+function favRowHtml(f, pos, role = '') {
+  const info = favInfo(f), meta = STATUS_META[info.status];
+  const dist = pos ? `<span class="dist num">${formatKm(haversine(pos.lat, pos.lng, info.lat, info.lng))}</span>` : '';
+  const cur = (state.cardFocus === 'spot' && f.kind === 'spot' && state.selectedId === f.spotId) || (state.cardFocus === 'fav' && state.favFocusId === f.id);
+  return `<li${role ? ' role="none"' : ''}><button type="button"${role ? ` role="${role}"` : ''} class="fav-item spot-item-like ${meta.cls}" data-fav="${f.id}" aria-current="${cur}">
         <span class="status-dot" title="${meta.label}">${iconSvg(meta.icon)}</span>
         <span class="meta"><span class="name">${iconSvg('i-star')}${escapeHtml(info.name)}</span>
           <span class="sub"><span class="st-label">${meta.label}</span><span class="where">・${escapeHtml(info.sub)}</span></span></span>${dist}</button></li>`;
-    }).join('')}</ul>`;
-  }
-  const note = '<p class="fav-note fav-block-note">最愛只存在這台裝置與這個瀏覽器；iPhone 主畫面 App 與 Safari 的最愛是分開的。</p>'
+}
+const FAV_EMPTY_TEXT = '點資訊卡上的 ☆，把常去的地點加入最愛';
+const FAV_NOTE_TEXT = '最愛只存在這台裝置與這個瀏覽器；iPhone 主畫面 App 與 Safari 的最愛是分開的。';
+
+/**
+ * 「我的最愛」：寬螢幕側邊欄的區塊，以及窄螢幕地圖上的最愛按鈕（星形、數量角標）與往下展開的清單。
+ * 都只顯示目前運動模式的最愛；依加入順序。
+ */
+function renderFavorites() {
+  const items = favStore.items;
+  const pos = state.userPos;
+  const label = SPORTS[state.sport].label;
+  const head = `<h2 class="sb-section-title">我的最愛・${label} <span class="fav-count-badge num">${items.length}/${FAV.max}</span></h2>`;
+  const body = !items.length ? `<p class="fav-empty">${FAV_EMPTY_TEXT}</p>`
+    : `<ul class="spot-list fav-list">${items.map((f) => favRowHtml(f, pos)).join('')}</ul>`;
+  const note = `<p class="fav-note fav-block-note">${FAV_NOTE_TEXT}</p>`
     + (favStore.storageOk ? '' : `<p class="fav-warn">${FAV_MSG.noStorage}</p>`);
-  const html = head + body + note;
-  document.querySelectorAll('.js-favs').forEach((el) => { el.innerHTML = html; });
+  document.querySelectorAll('.js-favs').forEach((el) => { el.innerHTML = head + body + note; });
+  // 窄螢幕：地圖上的最愛按鈕（數量角標）與清單
+  const menuBody = !items.length ? `<p class="fav-empty">${FAV_EMPTY_TEXT}</p>`
+    : `<ul class="spot-list fav-list" role="none">${items.map((f) => favRowHtml(f, pos, 'menuitem')).join('')}</ul>`;
+  document.querySelectorAll('.js-favmenu').forEach((el) => {
+    el.innerHTML = `<p class="fm-title">我的最愛・${label}</p>${menuBody}<p class="fav-note">最愛只存在這台裝置與這個瀏覽器</p>`;
+  });
+  const badge = document.getElementById('favCount'), btn = document.getElementById('favBtn');
+  if (badge && btn) {
+    badge.hidden = items.length === 0;
+    badge.textContent = String(items.length);
+    const lab = items.length ? `我的最愛：${label}模式 ${items.length} 個（點擊展開）` : `我的最愛：${label}模式沒有最愛（點擊展開）`;
+    btn.setAttribute('aria-label', lab);
+    btn.title = lab;
+  }
   renderFavWarn();
 }
 
