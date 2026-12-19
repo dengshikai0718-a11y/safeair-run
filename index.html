@@ -153,8 +153,24 @@ button { font: inherit; color: inherit; }
    §S5 地圖：跑點標記、使用者位置、控制按鈕
    ===================================================================== */
 .leaflet-container { font-family: var(--font); }
-.leaflet-bottom { bottom: var(--sheet-offset); transition: bottom .25s ease; }
-.leaflet-control-attribution { font-size: 11px; }
+.leaflet-bottom { bottom: var(--sheet-offset); transition: bottom .25s ease; z-index: 1015; } /* 高於圖例（1010）與降雨滑桿（1000）：展開的ⓘ 說明不被它們蓋住 */
+/* 左下角版權控制：ⓘ 按鈕＋常駐版權行；與右下角定位鈕左右鏡像（同高度 44px、同樣式、左右邊距各 12px） */
+.leaflet-control.info-ctl { display: flex; align-items: center; gap: 8px; margin: 0 0 10px 12px; }
+.attr-line { margin: 0; padding: 5px 10px; max-width: calc(100vw - 128px); border-radius: 14px; background: rgba(255, 255, 255, .94);
+             box-shadow: var(--shadow); font: 12px/1.35 var(--font); color: var(--text); }
+.attr-line .cr { white-space: nowrap; }
+.attr-line a, .attr-panel a, .credits a { color: #1D4ED8; text-decoration: underline; } /* 對白底 6.7:1 */
+.attr-panel { position: absolute; left: 0; bottom: calc(var(--touch) + 8px); z-index: 3; width: min(340px, calc(100vw - 76px));
+              max-height: min(60vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px; border-radius: var(--radius);
+              background: var(--surface); box-shadow: var(--shadow); font-size: 13px; line-height: 1.5; color: var(--text); }
+.attr-panel[hidden] { display: none; }
+.attr-title { margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+.credit-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+#attrBtn[aria-expanded="true"], #attrBtn[aria-expanded="true"]:hover { background: var(--text); color: #fff; } /* 展開時深色（與其他按鈕的開啟狀態一致） */
+.credits { border-top: 1px solid var(--line); padding-top: 8px; font-size: 13px; color: var(--text-2); }
+.credits summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.credits-body { padding: 4px 0 4px; line-height: 1.5; color: var(--text); }
+.credit-note { margin: 8px 0 0; font-size: 12px; color: var(--text-2); }
 
 .spot-marker { background: none; border: 0; }
 .spot-marker .pin {
@@ -182,7 +198,7 @@ button { font: inherit; color: inherit; }
   display: grid; place-items: center; cursor: pointer;
 }
 .map-btn:hover { background: var(--hover); }
-.leaflet-control.map-btn { margin-right: 12px; }
+.leaflet-control.map-btn { margin: 0 12px 10px 0; }
 .leaflet-touch .leaflet-bar a { width: 36px; height: 36px; line-height: 36px; }
 
 /* =====================================================================
@@ -267,7 +283,7 @@ button { font: inherit; color: inherit; }
 .heat-legend .msg { margin: 8px 0 0; font-size: 13px; font-weight: 600; color: var(--text); }
 
 /* 降雨時間滑桿：寬螢幕在地圖下方中央；窄螢幕在 Bottom Sheet 上方 */
-.rain-bar { position: absolute; z-index: 1000; left: 50%; transform: translateX(-50%); bottom: 44px; width: min(460px, calc(100% - 200px));
+.rain-bar { position: absolute; z-index: 1000; left: 50%; transform: translateX(-50%); bottom: calc(var(--sheet-offset) + 66px); width: min(460px, calc(100% - 200px));
             padding: 10px 14px 8px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); font-size: 13px; }
 .rain-bar[hidden] { display: none; }
 .rain-bar .rb-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
@@ -326,7 +342,7 @@ button { font: inherit; color: inherit; }
                           background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
   .heat-legend.expanded .lg-full { display: block; }
   .layer-menu { top: calc(var(--touch) + 6px); }
-  .rain-bar { left: 12px; right: 72px; width: auto; transform: none; bottom: calc(var(--sheet-offset) + 44px); } /* 版權文字在窄螢幕會折成兩行，滑桿需再往上避開 */
+  .rain-bar { left: 12px; right: 12px; width: auto; transform: none; bottom: calc(var(--sheet-offset) + 66px); } /* 左下ⓘ＋版權行、右下定位鈕在 Sheet 上方一列（高 44px＋邊距），滑桿再往上避開 */
   body.sheet-open .rain-bar { display: none; } /* Sheet 展開時地圖被蓋住，隱藏滑桿 */
 }
 
@@ -430,8 +446,12 @@ button { font: inherit; color: inherit; }
   #sheet:not(.expanded) .metric .m-val { margin-top: 0; font-size: 18px; line-height: 1.25; }
   .sheet-more { visibility: hidden; }
   #sheet.expanded .sheet-more { visibility: visible; }
-  /* 展開時隱藏右下控制鈕（避免與 Sheet 重疊） */
-  body.sheet-open .leaflet-bottom.leaflet-right { opacity: 0; pointer-events: none; }
+  /* 展開時隱藏左下ⓘ＋版權行、右下定位鈕（Sheet 高時會與上方控制項重疊）；版權改由 Sheet 底部的常駐一行顯示 */
+  body.sheet-open .leaflet-bottom.leaflet-right, body.sheet-open .leaflet-bottom.leaflet-left { opacity: 0; pointer-events: none; }
+  .sheet-credit { display: none; }
+  #sheet.expanded .sheet-credit { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: sticky; bottom: 0; padding: 8px 16px;
+                                  background: var(--surface); border-top: 1px solid var(--line); font: 12px/1.35 var(--font); color: var(--text); }
+  .sheet-credit button { flex: none; min-height: var(--touch); padding: 0 6px; border: 0; background: none; font: 12px var(--font); color: #1D4ED8; text-decoration: underline; cursor: pointer; }
 }
 @media (max-width: 359.98px) { /* 很窄的螢幕（例如 320px）：收合時隱藏「不計入」小標，避免多換一行（灰色圓點與灰色數字仍表示不計入） */
   #sheet:not(.expanded) .m-ign { display: none; }
@@ -610,6 +630,7 @@ body.fav-sorting { -webkit-user-select: none; user-select: none; cursor: grabbin
       <div class="js-monitor mon"></div>
       <div class="field-label" id="modeLabel">資料模式</div>
       <div class="seg js-modeseg" role="group" aria-labelledby="modeLabel"></div>
+      <details class="credits js-credits"><summary>資料來源與授權</summary></details>
     </div>
   </aside>
 
@@ -639,6 +660,7 @@ body.fav-sorting { -webkit-user-select: none; user-select: none; cursor: grabbin
       <div class="js-monitor mon"></div>
       <p class="fav-note">最愛只存在這台裝置與這個瀏覽器；iPhone 主畫面 App 與 Safari 的最愛是分開的。</p>
       <p class="fav-note fav-warn js-fav-warn" hidden></p>
+      <details class="credits js-credits"><summary>資料來源與授權</summary></details>
     </div>
     <!-- 提醒橫幅（背景監測觸發時顯示，可關閉） -->
     <div id="alerts"></div>
@@ -689,6 +711,8 @@ body.fav-sorting { -webkit-user-select: none; user-select: none; cursor: grabbin
           <h2 class="sb-section-title js-list-title">跑點列表</h2>
           <ul class="spot-list js-spotlist"></ul>
         </div>
+        <!-- Sheet 展開時地圖左下角的版權行與ⓘ 會與上方控制項重疊而隱藏，改在 Sheet 底部常駐同一行版權標示（貼底、不隨內容捲走） -->
+        <div class="sheet-credit js-sheet-credit" aria-label="版權標示"></div>
       </div>
     </section>
     <div id="toast" role="status" aria-live="polite"></div>
@@ -822,17 +846,34 @@ const CONFIG = {
   REC: { radiusM: 5000, max: 3 }, // 換點推薦：5 km 內、最多 3 筆
   PICK: { holdMs: 500, moveTolPx: 10 }, // 地圖選點：觸控長按 500 ms、手指移動超過 10 px 即取消
   FAV_SORT: { holdMs: 400, moveTolPx: 10 }, // 手機版最愛清單排序：長按約 0.4 秒才進入拖曳；手指先移動超過 10 px 視為捲動清單，不會誤觸拖曳
-  MONITOR: { cooldownMin: 60 },         // 背景監測：同一行政區 60 分鐘內不重複提醒
+  MONITOR: { intervalMin: 60 },         // 背景監測：開啟後立即檢查一次，之後每 60 分鐘檢查一次目前位置
   OPEN_METEO_URL: 'https://api.open-meteo.com/v1/forecast',
   // CARTO 底圖金鑰（CARTO 已改為需要免費 API 金鑰，否則回傳「API KEY REQUIRED」浮水印圖磚）。
   // 此金鑰會隨前端程式公開；部署後請至 CARTO 後台將金鑰限制在部署網域（Referer），見 README。
   CARTO_API_KEY: 'cb1_5e1f_1_c7302948d999cce1d9d6c96b',
   TILE_BASE: 'https://{s}.basemaps.cartocdn.com/rastertiles/light_nolabels/{z}/{x}/{y}{r}.png?key={key}',
   TILE_LABELS: 'https://{s}.basemaps.cartocdn.com/rastertiles/light_only_labels/{z}/{x}/{y}{r}.png?key={key}',
-  ATTRIBUTION: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 貢獻者 &copy; <a href="https://carto.com/attributions">CARTO</a>'
-    + '｜PM2.5：<a href="https://data.moenv.gov.tw/dataset/detail/AQX_P_432">環境部環境資料開放平臺</a>'
-    + '｜降雨：<a href="https://open-meteo.com/">Open-Meteo</a>',
 };
+
+/* ---------------------------------------------------------------------
+   版權與資料來源
+   - 常駐（不收合、不淡化、不需點擊）：地圖左下角「© OpenStreetMap contributors, © CARTO」（兩者皆為連結）。
+     依據：CARTO「Visible on the map, legible, in any corner. Not hidden, faded or behind a click.」
+     （carto.com/attribution、Basemaps Terms 3.d）；OpenStreetMap（OSMF Attribution Guideline）要求不需互動就看得到、
+     連結到 openstreetmap.org/copyright、並說明資料以 ODbL 授權（詳見ⓘ與設定選單的完整說明）。
+   - 其餘來源（Leaflet、環境部、Open-Meteo 等）收進ⓘ 按鈕展開的說明；設定選單（與電腦版側邊欄）另有完整的「資料來源與授權」。
+   --------------------------------------------------------------------- */
+const lnk = (href, text) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+// 兩段各不斷行：空間不夠時在「contributors,」之後換行（整齊的兩行），夠寬時維持一行
+const CREDIT_LINE_HTML = `<span class="cr">&copy; ${lnk('https://www.openstreetmap.org/copyright', 'OpenStreetMap')} contributors,</span> <span class="cr">&copy; ${lnk('https://carto.com/attribution/', 'CARTO')}</span>`;
+const CREDITS_FULL_HTML = `<ul class="credit-list">
+  <li><strong>底圖</strong>：&copy; ${lnk('https://www.openstreetmap.org/copyright', 'OpenStreetMap')} contributors（資料以 ${lnk('https://opendatacommons.org/licenses/odbl/', 'Open Database License（ODbL）')} 授權）、&copy; ${lnk('https://carto.com/attribution/', 'CARTO')}</li>
+  <li><strong>地圖元件</strong>：${lnk('https://leafletjs.com/', 'Leaflet')}</li>
+  <li><strong>PM2.5</strong>：${lnk('https://data.moenv.gov.tw/dataset/detail/AQX_P_432', '環境部環境資料開放平臺')}（空氣品質指標 AQI），依${lnk('https://data.gov.tw/license', '政府資料開放授權條款')}</li>
+  <li><strong>降雨與氣象預報</strong>：${lnk('https://open-meteo.com/', 'Open-Meteo')}（${lnk('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}）</li>
+  <li><strong>臺北市界與行政區界線</strong>：取自 &copy; OpenStreetMap contributors（ODbL），簡化後內嵌</li>
+  <li><strong>地點搜尋</strong>：${lnk('https://nominatim.openstreetmap.org/', 'OpenStreetMap Nominatim')}（&copy; OpenStreetMap contributors）</li>
+</ul>`;
 
 /* ---------------------------------------------------------------------
    PM2.5 資料來源（可抽換介面）
@@ -1513,7 +1554,7 @@ async function refreshData() {
   updateHeatmap(); // 熱力圖只在資料更新時重算
   if (layerMode === 'rain') refreshRain(); // 降雨圖層：隨資料更新重新載入（即時：重讀 rain.json；Mock：換成對應情境）
   render();
-  monitorCheck();   // 背景監測：隨每次資料更新檢查燈號是否轉差
+  if (state.monitor.pendingFirst) { state.monitor.pendingFirst = false; monitorCheck(); } // 開啟監測時資料還沒載入：載入完成後立即檢查一次
   scheduleRefresh();
 }
 
@@ -2076,7 +2117,6 @@ function runTests() {
         setLayer('off');
         t('圖層：切到關閉 → 全部移除', !map.hasLayer(heatGroup) && !(rainImg && map.hasLayer(rainImg)) && q('#rainBar').hidden && q('#heatLegend').hidden, true);
         t('Mock 情境不讀 rain.json', performance.getEntriesByType('resource').some((e) => e.name.includes('rain.json')), false);
-        t('版權文字含「降雨：Open-Meteo」', document.querySelector('.leaflet-control-attribution').textContent.includes('降雨：Open-Meteo'), true);
       } finally {
         state.rain = prev.rain; state.rainSlot = prev.slot;
         setLayer(prev.layer);
@@ -2762,6 +2802,76 @@ function runTests() {
     t('縮放：程式／手勢縮放仍可改變縮放等級', map.getZoom(), z0 + 1);
     map.setZoom(zOrig, { animate: false });
   }
+  // ---- 版權配置：左下角常駐版權行＋ⓘ、右下角定位鈕（左右鏡像）----
+  {
+    const $ = (id) => document.getElementById(id);
+    const rc = (el) => el.getBoundingClientRect();
+    const hit = (a, b) => !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+    const line = $('attrLine'), btn = $('attrBtn'), panel = $('attrPanel'), loc = document.querySelector('button[aria-label="回到我的位置"]');
+    closeMenus();
+    t('版權：不再使用 Leaflet 內建的版權控制（右下角版權文字已移除）', document.querySelector('.leaflet-control-attribution') === null, true);
+    t('版權：常駐一行「© OpenStreetMap contributors, © CARTO」', line.textContent.replace(/\s+/g, ' ').trim(), '© OpenStreetMap contributors, © CARTO');
+    t('版權：兩者皆為連結（OSM 版權頁、CARTO attribution 頁）', [...line.querySelectorAll('a')].map((a) => a.getAttribute('href')).join(), 'https://www.openstreetmap.org/copyright,https://carto.com/attribution/');
+    const ls = getComputedStyle(line);
+    t('版權：常駐、不淡化（顯示、不透明、字級 ≥ 12px、不在收合容器內）', `${ls.display !== 'none'}|${ls.visibility}|${ls.opacity}|${parseFloat(ls.fontSize) >= 12}|${!line.closest('[hidden]')}`, 'true|visible|1|true|true');
+    t('版權：文字對比 ≥ 4.5:1（白底）', contrastRatio(ls.color.match(/\d+/g).slice(0, 3).map(Number).reduce((h, n) => h + n.toString(16).padStart(2, '0'), '#'), '#FFFFFF') >= 4.5, true);
+    t('版權：連結顏色對比 ≥ 4.5:1', contrastRatio(getComputedStyle(line.querySelector('a')).color.match(/\d+/g).slice(0, 3).map(Number).reduce((h, n) => h + n.toString(16).padStart(2, '0'), '#'), '#FFFFFF') >= 4.5, true);
+    t('版權：連結在新分頁開啟且帶 noopener', [...line.querySelectorAll('a')].every((a) => a.target === '_blank' && /noopener/.test(a.rel)), true);
+    // ⓘ 展開收合
+    t('ⓘ：按鈕存在、初始收起（aria-expanded=false、說明面板隱藏）', `${btn.getAttribute('aria-expanded')}|${panel.hidden}`, 'false|true');
+    btn.click();
+    t('ⓘ：點擊展開（面板顯示、aria-expanded=true）', `${btn.getAttribute('aria-expanded')}|${panel.hidden}`, 'true|false');
+    const pt = panel.textContent;
+    t('ⓘ：完整來源含 Leaflet、OpenStreetMap、CARTO、環境部、Open-Meteo', ['Leaflet', 'OpenStreetMap', 'CARTO', '環境部環境資料開放平臺', 'Open-Meteo'].every((x) => pt.includes(x)), true);
+    t('ⓘ：保留各來源連結', ['leafletjs.com', 'openstreetmap.org/copyright', 'carto.com/attribution', 'data.moenv.gov.tw', 'open-meteo.com'].every((h) => !!panel.querySelector(`a[href*="${h}"]`)), true);
+    t('ⓘ：展開時按鈕為深色（與最愛按鈕開啟狀態一致）', getComputedStyle(btn).backgroundColor === getComputedStyle(document.documentElement).getPropertyValue('--text') || getComputedStyle(btn).color === 'rgb(255, 255, 255)', true);
+    t('ⓘ：展開時常駐版權行仍在', getComputedStyle(line).display !== 'none', true);
+    t('ⓘ：展開的說明不遮住右側的定位按鈕', !hit(rc(panel), rc(loc)) && rc(panel).bottom <= rc(btn).top, true);
+    btn.click();
+    t('ⓘ：再點一次收起', `${btn.getAttribute('aria-expanded')}|${panel.hidden}`, 'false|true');
+    btn.click(); document.body.click();
+    t('ⓘ：點地圖其他地方收起', panel.hidden, true);
+    btn.click(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    t('ⓘ：按 Esc 收起', panel.hidden, true);
+    toggleFavMenu(true); btn.click();
+    t('ⓘ：與最愛清單互斥（開ⓘ → 最愛清單關閉）', `${panel.hidden}|${$('favMenu').hidden}`, 'false|true');
+    toggleLayerMenu(true);
+    t('ⓘ：與圖層選單互斥（開圖層選單 → ⓘ 收起）', `${panel.hidden}|${$('layerMenu').hidden}`, 'true|false');
+    closeMenus();
+    // 鏡像配置
+    const mp = rc($('map')), ri = rc(btn), rl = rc(loc);
+    t('鏡像：ⓘ 與定位鈕同大小（44×44）', `${Math.round(ri.width)}x${Math.round(ri.height)}|${Math.round(rl.width)}x${Math.round(rl.height)}`, '44x44|44x44');
+    t('鏡像：ⓘ 與定位鈕同高度（垂直中心一致）', Math.abs((ri.top + ri.bottom) / 2 - (rl.top + rl.bottom) / 2) < 1, true);
+    t('鏡像：左右邊距相同（各 12px）', `${Math.round(ri.left - mp.left)}|${Math.round(mp.right - rl.right)}`, '12|12');
+    t('鏡像：同樣式（圓形、同底色與陰影）', ['borderRadius', 'backgroundColor', 'boxShadow'].every((k) => getComputedStyle(btn)[k] === getComputedStyle(loc)[k]), true);
+    t('鏡像：常駐版權行在ⓘ 右側，不與ⓘ、定位鈕重疊', rc(line).left >= ri.right && !hit(rc(line), rl) && !hit(rc(line), ri), true);
+    t('配置：版權行、ⓘ、定位鈕都在地圖範圍內（沒有被切掉）', [ri, rl, rc(line)].every((r) => r.left >= mp.left && r.right <= mp.right && r.bottom <= mp.bottom), true);
+    if (isNarrow()) {
+      const sh = rc($('sheet'));
+      t('配置：手機版兩顆按鈕與版權行在 Bottom Sheet 上方（隨收合高度上移）', ri.bottom <= sh.top && rl.bottom <= sh.top && rc(line).bottom <= sh.top, true);
+    }
+    // Sheet 展開（手機）：地圖層的版權行隱藏，改由 Sheet 底部常駐同一行
+    if (isNarrow()) {
+      setSheet(true);
+      const sc = document.querySelector('#sheet .sheet-credit');
+      t('版權：手機版 Sheet 展開時，Sheet 底部常駐同一行（兩者皆為連結、可見）', !!sc && getComputedStyle(sc).display !== 'none' && sc.textContent.includes('OpenStreetMap contributors') && sc.querySelectorAll('a').length === 2 && rc(sc).bottom <= rc($('sheet')).bottom + 1, true);
+      t('版權：手機版 Sheet 展開時，地圖層的ⓘ、版權行與定位鈕隱藏（避免與上方控制項重疊）', ['.leaflet-bottom.leaflet-left', '.leaflet-bottom.leaflet-right'].every((q) => getComputedStyle(document.querySelector(q)).opacity === '0'), true);
+      setSheet(false);
+      t('版權：Sheet 收合後底部那一行隱藏、地圖層的版權行恢復', getComputedStyle(document.querySelector('#sheet .sheet-credit')).display === 'none' && getComputedStyle(document.querySelector('.leaflet-bottom.leaflet-left')).opacity === '1', true);
+    }
+    // 降雨時間滑桿不遮住按鈕與版權行
+    if (state.data && state.dataMode !== 'live') {
+      const prevLayer = layerMode;
+      setLayer('rain');
+      const rb = rc($('rainBar'));
+      t('配置：降雨時間滑桿在按鈕列與版權行上方，沒有重疊', rb.height > 0 && !hit(rb, ri) && !hit(rb, rl) && !hit(rb, rc(line)) && rb.bottom <= Math.min(ri.top, rl.top, rc(line).top) + 1, true);
+      setLayer(prevLayer);
+    }
+    // 設定選單與側邊欄的完整說明
+    const full = ['OpenStreetMap', 'CARTO', 'Leaflet', '環境部環境資料開放平臺', 'Open-Meteo', 'ODbL', 'CC BY 4.0', '政府資料開放授權條款'];
+    t('設定選單：有完整的「資料來源與授權」說明', (() => { const d = document.querySelector('#settingsMenu .js-credits'); return !!d && d.querySelector('summary').textContent === '資料來源與授權' && full.every((x) => d.textContent.includes(x)); })(), true);
+    t('側邊欄：也有完整的「資料來源與授權」說明（電腦版沒有設定選單）', (() => { const d = document.querySelector('#sidebar .js-credits'); return !!d && full.every((x) => d.textContent.includes(x)); })(), true);
+  }
   // ---- 階段 D+：點位天氣檔（data/weather.json）----
   {
     const now = new Date('2026-11-30T06:20:00Z'); // 台北 14:20
@@ -2826,21 +2936,99 @@ function runTests() {
     det.down(5, 0, 0); det.down(6, 10, 10); fire();
     t('長按：第二指按下（縮放）取消', trig.length, 0);
   }
-  // ---- 行政區判定、監測轉差規則、冷卻 ----
+  // ---- 行政區判定 ----
   t('行政區：大安森林公園 → 大安區', districtOf(25.0297, 121.5363), '大安區');
   t('行政區：台北101 → 信義區', districtOf(25.0338, 121.5645), '信義區');
   t('行政區：青年公園 → 萬華區', districtOf(25.0231, 121.5053), '萬華區');
   t('行政區：台中車站 → 台北市外', districtOf(24.137, 120.687), OUTSIDE_DISTRICT);
-  [['green', 'yellow', true], ['green', 'red', true], ['yellow', 'red', true], ['yellow', 'green', false], ['red', 'yellow', false],
-   ['red', 'red', false], ['green', 'green', false], [null, 'red', false], ['unknown', 'red', false], ['green', 'unknown', false]]
-    .forEach(([a, b, e]) => t(`監測：${a} → ${b} ${e ? '提醒' : '不提醒'}`, shouldNotifyTransition(a, b), e));
+  // ---- 背景監測通知（每小時、三項指標任一黃紅燈即通知、與運動模式無關）----
   {
-    const T0 = 1_000_000_000_000, m = { '大安區': T0 };
-    t('冷卻：剛發送剩 60 分鐘', cooldownRemainingMin('大安區', T0, m), 60);
-    t('冷卻：過 1 分鐘剩 59 分鐘', cooldownRemainingMin('大安區', T0 + 60e3, m), 59);
-    t('冷卻：過 59 分 59 秒剩 1 分鐘', cooldownRemainingMin('大安區', T0 + 3599e3, m), 1);
-    t('冷卻：滿 60 分鐘解除', cooldownRemainingMin('大安區', T0 + 3600e3, m), 0);
-    t('冷卻：其他行政區不受影響', cooldownRemainingMin('中山區', T0, m), 0);
+    const ok3 = { pm25: 10, rain: 10, uvi: 3, feels: 24 };
+    const A = (v) => notifyAssess({ ...ok3, ...v });
+    t('通知：只看 PM2.5、降雨機率、紫外線三項', NOTIFY_KEYS.join(), 'pm25,rain,uvi');
+    t('通知：三項皆綠燈 → 不通知', `${A({}).worst}|${A({}).items.length}|${notifyBody('大安區', A({}).items)}`, 'green|0|null');
+    t('通知：PM2.5 黃燈 → 通知', A({ pm25: 20 }).items.map((x) => x.text).join(), 'PM2.5 偏高');
+    t('通知：降雨機率黃燈（31%）→ 通知', A({ rain: 31 }).items.map((x) => x.text).join(), '降雨機率高');
+    t('通知：紫外線黃燈（5.1）→ 通知', A({ uvi: 5.1 }).items.map((x) => x.text).join(), '紫外線偏強');
+    t('通知：紅燈也通知（PM2.5 40、降雨 80、UVI 9）', A({ pm25: 40, rain: 80, uvi: 9 }).items.length, 3);
+    t('通知：綠燈邊界不通知（PM2.5 15.4、降雨 30、UVI 5.0）', A({ pm25: 15.4, rain: 30, uvi: 5.0 }).items.length, 0);
+    t('通知：體感溫度黃燈／紅燈不影響通知（全綠仍不通知）', [A({ feels: 31 }), A({ feels: 34 }), A({ feels: 4 })].every((a) => a.items.length === 0 && a.worst === 'green'), true);
+    t('通知：體感溫度不會出現在通知內文', notifyBody('大安區', A({ pm25: 20, feels: 34 }).items), '大安區｜注意：PM2.5 偏高');
+    t('通知：地面濕滑不納入（過去降雨 20 mm 不影響）', A({ past: 20 }).items.length, 0);
+    t('通知：內文格式「行政區｜注意：…」（降雨機率高、PM2.5 偏高 → 紅燈在前）', notifyBody('中山區', A({ pm25: 20, rain: 80 }).items), '中山區｜注意：降雨機率高、PM2.5 偏高');
+    t('通知：同級依 PM2.5 > 降雨機率 > 紫外線（三項皆黃）', notifyBody('信義區', A({ pm25: 20, rain: 40, uvi: 6 }).items), '信義區｜注意：PM2.5 偏高、降雨機率高、紫外線偏強');
+    t('通知：紅燈在前、同級依 PM2.5 > 降雨機率 > 紫外線（PM2.5 黃、降雨紅、紫外線紅）', notifyBody('松山區', A({ pm25: 20, rain: 80, uvi: 9 }).items), '松山區｜注意：降雨機率高、紫外線偏強、PM2.5 偏高');
+    t('通知：兩紅一黃的排序（PM2.5 紅、降雨黃、紫外線紅）', notifyBody('士林區', A({ pm25: 40, rain: 40, uvi: 9 }).items), '士林區｜注意：PM2.5 偏高、紫外線偏強、降雨機率高');
+    t('通知：最嚴重等級（有紅 → red；只有黃 → yellow）', `${A({ pm25: 20, rain: 80 }).worst}|${A({ pm25: 20 }).worst}`, 'red|yellow');
+    t('通知：缺值的項目略過、其餘照常判定', A({ pm25: null, rain: 80 }).items.map((x) => x.key).join(), 'rain');
+    t('通知：三項都缺值 → 資料不足、不通知', `${notifyAssess({ feels: 24 }).worst}|${notifyAssess(null).worst}`, 'unknown|unknown');
+    t('通知：測試通知三項皆綠燈 → 「行政區｜測試通知：目前各項指標良好」', notifyBody('大安區', [], true), '大安區｜測試通知：目前各項指標良好');
+    t('通知：測試通知有黃紅燈 → 與一般通知相同格式', notifyBody('大安區', A({ rain: 40 }).items, true), '大安區｜注意：降雨機率高');
+    t('通知：標題為「SafeAir Run」', NOTIFY_TITLE, 'SafeAir Run');
+    t('通知：各指標用語（PM2.5 偏高、降雨機率高、紫外線偏強）', NOTIFY_KEYS.map((k) => NOTIFY_TEXT[k]).join('、'), 'PM2.5 偏高、降雨機率高、紫外線偏強');
+    t('通知：檢查間隔 1 小時', CONFIG.MONITOR.intervalMin, 60);
+    t('通知：沒有冷卻機制（相關函式與設定已移除）', typeof cooldownRemainingMin === 'undefined' && !('cooldownMin' in CONFIG.MONITOR), true);
+    // 運動模式無關：籃球模式（含有遮雨棚、地面濕滑）結果與慢跑相同
+    const sportsSame = [{}, { pm25: 20 }, { rain: 80, uvi: 9 }, { feels: 34, past: 5 }].every((v) => {
+      const run = notifyBody('大安區', notifyAssess({ ...ok3, ...v }).items);
+      const kp = state.sport; setSport('basketball');
+      const bb = notifyBody('大安區', notifyAssess({ ...ok3, ...v }).items);
+      setSport(kp);
+      return run === bb;
+    });
+    t('通知：籃球模式的結果與慢跑相同（不受運動模式影響）', sportsSame, true);
+    // 目前位置與行政區
+    const pos = (lat, lng) => ({ lat, lng, accuracy: 10 });
+    const m1 = monitorTarget(pos(25.0338, 121.5645), { ...ok3 });
+    t('監測：目前位置在臺北市內 → 可監測，行政區為「信義區」', `${m1.ok}|${m1.district}`, 'true|信義區');
+    t('監測：行政區隨位置（青年公園 → 萬華區）', monitorTarget(pos(25.0231, 121.5053), ok3).district, '萬華區');
+    const none = monitorTarget(null, ok3), out = monitorTarget(pos(24.137, 120.687), ok3);
+    t('監測：沒有定位 → 不通知並說明原因', `${none.ok}|${none.reason}`, 'false|沒有定位，無法監測（請允許定位）');
+    t('監測：目前位置在臺北市界外 → 不通知並說明原因', `${out.ok}|${out.reason}`, 'false|目前位置在臺北市界外，不通知');
+    t('監測：資料尚未載入 → 稍後檢查', monitorTarget(pos(25.0338, 121.5645), null).reason, '資料載入中，稍後檢查');
+    // monitorCheck（注入 notify 記錄）
+    const sent = [], notify = (x) => sent.push(x);
+    const mon = state.monitor, keepMon = { on: mon.on, lastCheck: mon.lastCheck, lastResult: mon.lastResult, msg: mon.msg };
+    const chk = (target) => monitorCheck({ target, notify, silent: true });
+    let r = chk({ ok: true, district: '中山區', reading: { ...ok3, rain: 80, pm25: 20 } });
+    t('檢查：任一項黃紅燈 → 發出通知（內文、最嚴重等級）', `${r.notified}|${sent[0] && sent[0].body}|${sent[0] && sent[0].status}`, 'true|中山區｜注意：降雨機率高、PM2.5 偏高|red');
+    r = chk({ ok: true, district: '中山區', reading: { ...ok3, rain: 80, pm25: 20 } });
+    t('檢查：連續兩次相同狀況每次都通知（不比較前後變化、沒有冷卻）', sent.length, 2);
+    r = chk({ ok: true, district: '大安區', reading: { ...ok3, feels: 34 } });
+    t('檢查：三項皆綠燈（即使體感溫度紅燈）→ 不通知', `${r.notified}|${sent.length}`, 'false|2');
+    t('檢查：全綠時監測區塊顯示原因', mon.lastResult.includes('都良好'), true);
+    r = chk({ ok: false, reason: '目前位置在臺北市界外，不通知' });
+    t('檢查：市界外 → 不通知，原因記在監測區塊', `${r.notified}|${sent.length}|${mon.lastResult}`, 'false|2|目前位置在臺北市界外，不通知');
+    r = chk({ ok: false, reason: '沒有定位，無法監測（請允許定位）' });
+    t('檢查：沒有定位 → 不通知，原因記在監測區塊', `${r.notified}|${mon.msg}`, 'false|沒有定位，無法監測（請允許定位）');
+    r = chk({ ok: true, district: '大安區', reading: { pm25: 20 } });
+    t('檢查：只有 PM2.5 有資料且為黃燈 → 通知', `${r.notified}|${sent[2] && sent[2].body}`, 'true|大安區｜注意：PM2.5 偏高');
+    r = chk({ ok: true, district: '大安區', reading: { feels: 24 } });
+    t('檢查：三項都缺值 → 不通知（資料不足）', `${r.notified}|${mon.lastResult}`, 'false|資料不足，未通知');
+    {
+      const kp = state.sport; setSport('basketball'); sent.length = 0;
+      chk({ ok: true, district: '中山區', reading: { ...ok3, rain: 80, pm25: 20, past: 9 } });
+      setSport(kp);
+      t('檢查：籃球模式下通知內文與慢跑相同（不含地面濕滑）', sent[0] && sent[0].body, '中山區｜注意：降雨機率高、PM2.5 偏高');
+    }
+    Object.assign(mon, keepMon);
+    // 排程與介面
+    t('監測：切換資料模式不會觸發檢查（refreshData 不再呼叫 monitorCheck）', !/monitorCheck\(\);\s*\n\s*scheduleRefresh/.test(refreshData.toString()), true);
+    t('監測：開啟後立即檢查、之後每小時（setMonitoring / scheduleMonitor 使用 intervalMin）', /monitorCheck\(\)/.test(setMonitoring.toString()) && /intervalMin/.test(scheduleMonitor.toString()), true);
+    {
+      const kp = { on: mon.on, timer: mon.timer, nextAt: mon.nextAt };
+      mon.on = true; scheduleMonitor();
+      const dt = mon.nextAt - Date.now();
+      t('監測：開啟後排定的下次檢查在 1 小時後', dt > 59 * 60e3 && dt <= 60 * 60e3 && mon.timer !== null, true);
+      mon.on = false; scheduleMonitor();
+      t('監測：關閉後清除計時器', mon.timer === null && mon.nextAt === null, true);
+      Object.assign(mon, kp); if (mon.on) scheduleMonitor();
+    }
+    renderMonitor();
+    const monText = document.querySelector('.js-monitor').textContent;
+    t('監測區塊：說明文字「每小時檢查一次目前位置；頁面關閉或切到背景後無法監測」', monText.includes('每小時檢查一次目前位置；頁面關閉或切到背景後無法監測'), true);
+    t('監測區塊：沒有「清除冷卻紀錄」與冷卻說明', !monText.includes('冷卻') && !document.querySelector('[data-action="clear-cooldown"]'), true);
+    t('監測區塊：保留「立即測試通知」', !!document.querySelector('.js-monitor [data-action="test-notify"]'), true);
   }
   // ---- 右鍵 / 地圖選點、市界外、click 取消（Mock 情境才測，避免即時模式發出網路請求）----
   if (state.data && state.dataMode !== 'live') {
@@ -2966,13 +3154,14 @@ function initMap() {
     zoom: CONFIG.DEFAULT_ZOOM,
     zoomControl: false,   // 不顯示 ＋／－ 縮放按鈕：手機雙指縮放；電腦滑鼠滾輪、雙擊、Shift＋拖曳框選、鍵盤 ＋／－ 都維持啟用
     scrollWheelZoom: true, doubleClickZoom: true, touchZoom: true, boxZoom: true, keyboard: true,
-    attributionControl: true,
+    attributionControl: false, // 改用自訂的版權控制（左下角常駐一行＋ⓘ 按鈕）
   });
-  addLocateControl(); // 右下角：回到我的位置
+  addInfoControl();   // 左下角：ⓘ 按鈕＋常駐版權行
+  addLocateControl(); // 右下角：回到我的位置（與ⓘ 左右鏡像）
 
   // 主圖層：CARTO 淺色無標籤
   L.tileLayer(CONFIG.TILE_BASE, {
-    subdomains: 'abcd', maxZoom: 19, attribution: CONFIG.ATTRIBUTION, key: CONFIG.CARTO_API_KEY,
+    subdomains: 'abcd', maxZoom: 19, key: CONFIG.CARTO_API_KEY,
   }).addTo(map);
 
   // 純標籤圖層放在獨立 pane：高於熱力圖、低於跑點標記，且不攔截點擊
@@ -3068,6 +3257,30 @@ function renderUserMarker() {
 }
 
 /** 右下角「回到我的位置」按鈕 */
+/**
+ * 左下角版權控制：[ⓘ 按鈕]（與右下角定位鈕左右鏡像：同高度、同大小、同樣式）＋ 常駐一行「© OpenStreetMap contributors, © CARTO」。
+ * ⓘ 展開（往上）顯示完整的資料來源與授權；再點一次、點地圖其他地方、按 Esc 收起；展開時ⓘ 為深色。
+ * 與最愛清單、運動模式、圖層選單、搜尋下拉互斥（MENUS.info）。
+ */
+function addInfoControl() {
+  const Info = L.Control.extend({
+    options: { position: 'bottomleft' },
+    onAdd() {
+      const wrap = L.DomUtil.create('div', 'leaflet-control info-ctl ctl-item'); // ctl-item：點控制區內不會被「點選單外 → 關閉」誤關
+      wrap.innerHTML = `<button type="button" id="attrBtn" class="map-btn" aria-expanded="false" aria-controls="attrPanel"
+          aria-label="資料來源與授權（點擊展開）" title="資料來源與授權">${iconSvg('i-info')}</button>
+        <p class="attr-line" id="attrLine">${CREDIT_LINE_HTML}</p>
+        <div id="attrPanel" class="attr-panel" role="region" aria-label="資料來源與授權" hidden>
+          <h2 class="attr-title">資料來源與授權</h2>${CREDITS_FULL_HTML}</div>`;
+      L.DomEvent.disableClickPropagation(wrap); // 點這裡不要觸發地圖點擊（連結照常開啟）
+      L.DomEvent.disableScrollPropagation(wrap);
+      wrap.querySelector('#attrBtn').addEventListener('click', () => toggleInfoPanel());
+      return wrap;
+    },
+  });
+  new Info().addTo(map);
+}
+
 function addLocateControl() {
   const Locate = L.Control.extend({
     options: { position: 'bottomright' },
@@ -3114,7 +3327,7 @@ const state = {
   favEditing: null,     // 命名 / 改名表單：{ mode: 'add' | 'rename', id?, value, error }
   favReadings: {},      // 最愛自選點位 id → 四項指標
   favEvaluations: {},   // 最愛自選點位 id → 判定結果
-  monitor: { on: false, perm: 'default', permReason: '', lastStatus: null, msg: '', testMsg: '' }, // 背景監測（預設關閉）
+  monitor: { on: false, perm: 'default', permReason: '', msg: '', testMsg: '', lastCheck: null, lastResult: '', timer: null, nextAt: null, pendingFirst: false }, // 背景監測（預設關閉）
   geoFailed: false,     // 定位失敗（供資訊卡提示「未取得定位」）
   sheetExpanded: false, // 窄螢幕 Bottom Sheet 是否展開
 };
@@ -3806,9 +4019,14 @@ function bindUI() {
     const item = e.target.closest('.spot-item');
     if (item) { selectSpot(Number(item.dataset.id)); return; }
     if (e.target.closest('[data-action="clear-selection"]')) { clearSelection(); return; }
+    if (e.target.closest('[data-action="open-credits"]')) { // Sheet 底部：展開設定選單裡的完整「資料來源與授權」
+      toggleSettings(true);
+      const d = document.querySelector('#settingsMenu .js-credits');
+      if (d) d.open = true;
+      return;
+    }
     if (e.target.closest('[data-action="toggle-monitor"]')) { setMonitoring(!state.monitor.on); return; }
     if (e.target.closest('[data-action="test-notify"]')) { testNotification(); return; }
-    if (e.target.closest('[data-action="clear-cooldown"]')) { clearCooldowns(); state.monitor.testMsg = '已清除冷卻紀錄'; state.monitor.msg = ''; renderMonitor(); return; }
     const modeBtn = e.target.closest('.js-modeseg button[data-mode]');
     if (modeBtn) setDataMode(modeBtn.dataset.mode);
   });
@@ -4348,10 +4566,11 @@ function toggleMenu(menuId, btnId, open) {
   const willOpen = open === undefined ? menu.hidden : open;
   menu.hidden = !willOpen;
   btn.setAttribute('aria-expanded', String(willOpen));
+  if (btn.id === 'attrBtn') btn.setAttribute('aria-label', willOpen ? '資料來源與授權（點擊收起）' : '資料來源與授權（點擊展開）');
   if (willOpen) { const cur = menu.querySelector('[aria-checked="true"], [aria-current="true"], .fav-item'); if (cur) cur.focus(); }
 }
 /** 地圖上的三個選單（圖層、運動模式、我的最愛）與搜尋下拉：同一時間只能開一個，打開其中一個會關閉其他 */
-const MENUS = { layer: ['layerMenu', 'heatBtn'], sport: ['sportMenu', 'sportBtn'], fav: ['favMenu', 'favBtn'] };
+const MENUS = { layer: ['layerMenu', 'heatBtn'], sport: ['sportMenu', 'sportBtn'], fav: ['favMenu', 'favBtn'], info: ['attrPanel', 'attrBtn'] };
 const searchClosers = [];
 function closeSearchLists() { searchClosers.forEach((f) => f()); }
 function closeMenus(except) {
@@ -4370,6 +4589,7 @@ function openMenu(key, open) {
 function toggleLayerMenu(open) { openMenu('layer', open); }
 function toggleSportMenu(open) { openMenu('sport', open); }
 function toggleFavMenu(open) { openMenu('fav', open); }
+function toggleInfoPanel(open) { openMenu('info', open); }
 
 /** 運動模式按鈕與選單的外觀 */
 function renderSportControl() {
@@ -5111,53 +5331,53 @@ function initFavorites() {
 }
 
 /* =====================================================================
-   §9 背景監測與通知
+   §9 背景監測與通知（日常提醒用途，與運動模式無關）
    - 預設關閉；開啟時請求通知權限（被拒絕或不支援 → 只顯示頁面內橫幅，並說明原因）。
-   - 每 10 分鐘隨資料更新檢查一次「目前位置」的燈號：綠→黃/紅、黃→紅 時提醒（系統通知＋可關閉的橫幅，
-     內容含狀態、主因與建議）。第一次檢查只記錄基準，不提醒。
-   - 同一行政區 60 分鐘內不重複提醒；冷卻紀錄存在 localStorage（try/catch，不可用時退回記憶體）。
-   - 限制：純網頁在分頁 / App 被關閉後無法執行，所以只能在頁面開著（可在背景分頁）時監測。
+   - 開啟後立即檢查一次，之後每 1 小時（CONFIG.MONITOR.intervalMin）檢查一次「目前位置」；
+     每次檢查前先更新資料。切換資料模式、10 分鐘的資料更新都不會觸發檢查（Demo 請用「立即測試通知」）。
+   - 通知只看三項指標：PM2.5、降雨機率、紫外線，一律用慢跑的門檻判定（不受運動模式影響）。
+     體感溫度不納入，籃球的「地面濕滑」也不納入。三項中有任一項為黃燈或紅燈 → 發出通知；三項都是綠燈 → 不通知。
+     不比較前後燈號變化，沒有冷卻。
+   - 沒有定位、或目前位置在臺北市界外 → 不通知，監測區塊顯示原因。
+   - 內文只說明為什麼通知：「{行政區}｜注意：{指標、指標…}」，紅燈在前、同級依 PM2.5 > 降雨機率 > 紫外線。
+   - 限制：純網頁在分頁 / App 被關閉後無法執行，所以只能在頁面開著（可在背景分頁）時監測；
+     回到前景時若已超過檢查時間，會立刻補檢查一次（手機在背景時計時器會被凍結）。
    ===================================================================== */
-const COOLDOWN_KEY = 'safeair.cooldown.v1';
-let memCooldowns = {};
+const NOTIFY_KEYS = ['pm25', 'rain', 'uvi'];                                     // 通知判定的三項（同燈號時的排序依此順序）
+const NOTIFY_TEXT = { pm25: 'PM2.5 偏高', rain: '降雨機率高', uvi: '紫外線偏強' };   // 各指標的通知用語
+const NOTIFY_TITLE = 'SafeAir Run';
 
-function loadCooldowns() {
-  try {
-    const raw = localStorage.getItem(COOLDOWN_KEY);
-    if (raw) { const o = JSON.parse(raw); if (o && typeof o === 'object') memCooldowns = o; }
-  } catch (e) { /* 無痕模式 / 停用儲存：只用記憶體 */ }
-  return memCooldowns;
-}
-function saveCooldowns() { try { localStorage.setItem(COOLDOWN_KEY, JSON.stringify(memCooldowns)); } catch (e) { /* 略過 */ } }
-
-/** 冷卻剩餘分鐘數（向上取整；0 = 可提醒）。可傳入 map / now 方便測試 */
-function cooldownRemainingMin(district, now = Date.now(), map = loadCooldowns()) {
-  const last = Number(map[district]);
-  if (!Number.isFinite(last)) return 0;
-  const rem = last + CONFIG.MONITOR.cooldownMin * 60000 - now;
-  return rem > 0 ? Math.ceil(rem / 60000) : 0;
-}
-function markCooldown(district, now = Date.now()) { loadCooldowns(); memCooldowns[district] = now; saveCooldowns(); }
-function clearCooldowns() { memCooldowns = {}; try { localStorage.removeItem(COOLDOWN_KEY); } catch (e) { /* 略過 */ } }
-
-/** 是否為「轉差」：綠→黃/紅、黃→紅。資料不足或沒有基準一律不提醒 */
-function shouldNotifyTransition(prev, next) {
-  return (prev === 'green' && (next === 'yellow' || next === 'red')) || (prev === 'yellow' && next === 'red');
+/**
+ * 通知用的指標評估（純函式）：只看 PM2.5、降雨機率、紫外線（慢跑門檻 classifyIndicator）。
+ * 回傳 { items: [{ key, level, text }]（黃燈與紅燈，紅在前、同級依 PM2.5 > 降雨 > 紫外線）, worst: 'green'|'yellow'|'red'|'unknown', known }
+ * （三項都缺值 → worst 'unknown'、不通知；缺值的項目略過）
+ */
+function notifyAssess(reading) {
+  const items = [];
+  let known = 0;
+  for (const key of NOTIFY_KEYS) {
+    const level = classifyIndicator(key, reading ? reading[key] : null);
+    if (level === null) continue;
+    known++;
+    if (level !== 'green') items.push({ key, level, text: NOTIFY_TEXT[key] });
+  }
+  items.sort((a, b) => LEVEL_RANK[b.level] - LEVEL_RANK[a.level] || NOTIFY_KEYS.indexOf(a.key) - NOTIFY_KEYS.indexOf(b.key));
+  const worst = !known ? 'unknown' : items.length ? items[0].level : 'green';
+  return { items, worst, known };
 }
 
-/** 主因文字，例如「PM2.5 23.7 μg/m³」「體感溫度（偏熱） 33.5 °C」 */
-function describeCause(ev, reading) {
-  if (!ev || !ev.primary) return '各項指標良好';
-  const ind = ev.primary.key === 'wet' ? WET_INDICATOR : INDICATORS.find((i) => i.key === ev.primary.key);
-  const label = ind.key === 'feels' ? `${ind.label}（${ev.primary.direction === 'cold' ? '偏冷' : '偏熱'}）` : ind.label;
-  const v = reading ? reading[ind.key === 'wet' ? 'past' : ind.key] : null;
-  return `${label} ${fmtVal(v, ind.digits)}${v === null || v === undefined ? '' : ` ${ind.unit}`}`;
+/** 通知內文：「{行政區}｜注意：降雨機率高、PM2.5 偏高」；測試通知且三項皆綠燈 →「{行政區}｜測試通知：目前各項指標良好」；其他綠燈情況回傳 null（不通知） */
+function notifyBody(district, items, test = false) {
+  if (items.length) return `${district}｜注意：${items.map((x) => x.text).join('、')}`;
+  return test ? `${district}｜測試通知：目前各項指標良好` : null;
 }
 
-/** 監測對象：目前位置（需已定位且有判定結果） */
-function monitorSubject() {
-  if (!state.userPos || !state.userEvaluation) return null;
-  return { district: districtOf(state.userPos.lat, state.userPos.lng), ev: state.userEvaluation, reading: state.userReading };
+/** 監測對象（目前位置）：回傳 { ok: true, district, reading } 或 { ok: false, reason }（沒有定位 / 市界外 / 資料載入中） */
+function monitorTarget(pos = state.userPos, reading = state.userReading) {
+  if (!pos) return { ok: false, reason: '沒有定位，無法監測（請允許定位）' };
+  if (!pointInPolygon(pos.lat, pos.lng)) return { ok: false, reason: '目前位置在臺北市界外，不通知' };
+  if (!reading) return { ok: false, reason: '資料載入中，稍後檢查' };
+  return { ok: true, district: districtOf(pos.lat, pos.lng), reading };
 }
 
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -5199,7 +5419,7 @@ async function sendSystemNotification(title, body, tag) {
   if (Notification.permission !== 'granted') {
     return { ok: false, reason: Notification.permission === 'denied' ? '通知權限被拒絕' : '尚未允許通知' };
   }
-  const opts = { body, tag, lang: 'zh-TW' };
+  const opts = { body, tag, lang: 'zh-TW', renotify: true }; // 同一個 tag：每小時的新通知會取代舊的並再次提醒
   if ('serviceWorker' in navigator) {
     try { const reg = await getSwRegistration(); await reg.showNotification(title, opts); return { ok: true }; }
     catch (e) { swPromise = null; /* 註冊失敗（例如 file://）：改用頁面直接通知 */ }
@@ -5223,93 +5443,126 @@ function showAlertBanner({ status, title, body, note }) {
   while (box.children.length > 3) box.lastChild.remove();
 }
 
-/** 發出提醒：系統通知＋橫幅，並記錄該行政區的冷卻起點 */
-async function dispatchAlert({ district, ev, reading, test }) {
-  const meta = STATUS_META[ev.status];
-  const title = `${test ? '【測試】' : ''}${district}：${meta.label}`;
-  const body = ev.primary ? `${describeCause(ev, reading)}。${adviceFor(ev)}` : adviceFor(ev); // 全綠時沒有主因，只顯示建議
-  markCooldown(district);
-  const res = await sendSystemNotification(title, body, `safeair-${district}`);
-  showAlertBanner({ status: ev.status, title, body, note: res.ok ? '' : `未發送系統通知（${res.reason}），改以頁面橫幅提醒` });
+/** 發出提醒：系統通知＋頁面橫幅（相同內文；橫幅顏色依最嚴重的項目） */
+async function dispatchAlert({ body, status }) {
+  const res = await sendSystemNotification(NOTIFY_TITLE, body, 'safeair-monitor');
+  showAlertBanner({ status, title: NOTIFY_TITLE, body, note: res.ok ? '' : `未發送系統通知（${res.reason}），改以頁面橫幅提醒` });
   return res;
 }
 
-/** 每次資料更新後檢查（監測開啟時）：比較目前位置燈號與上一次 */
-function monitorCheck() {
+/**
+ * 檢查一次目前位置（開啟監測時、之後每小時；不比較前後變化、沒有冷卻）：
+ * 三項中有任一項為黃燈或紅燈 → 通知；三項皆綠燈 → 不通知；沒有定位 / 市界外 / 資料不足 → 不通知並在監測區塊顯示原因。
+ * opts.target / opts.notify 供測試注入。回傳 { notified, body, items, reason }。
+ */
+function monitorCheck(opts = {}) {
   const m = state.monitor;
-  if (!m.on) return;
-  const subj = monitorSubject();
-  if (!subj || subj.ev.status === 'unknown') { renderMonitor(); return; }
-  const prev = m.lastStatus, next = subj.ev.status;
-  m.lastStatus = next;
-  if (shouldNotifyTransition(prev, next)) {
-    const rem = cooldownRemainingMin(subj.district);
-    if (rem > 0) m.msg = `${subj.district} 燈號轉差（${STATUS_META[prev].label}→${STATUS_META[next].label}），冷卻中（剩 ${rem} 分鐘），未重複提醒`;
-    else { m.msg = ''; dispatchAlert({ district: subj.district, ev: subj.ev, reading: subj.reading, test: false }); }
+  const target = opts.target || monitorTarget();
+  const notify = opts.notify || dispatchAlert;
+  m.lastCheck = new Date();
+  let out;
+  if (!target.ok) out = { notified: false, reason: target.reason };
+  else {
+    const a = notifyAssess(target.reading);
+    if (a.worst === 'unknown') out = { notified: false, reason: '資料不足，未通知', items: [] };
+    else if (!a.items.length) out = { notified: false, reason: '三項指標（PM2.5、降雨機率、紫外線）都良好，未通知', items: [] };
+    else {
+      const body = notifyBody(target.district, a.items);
+      out = { notified: true, body, items: a.items, reason: '' };
+      notify({ body, status: a.worst });
+    }
   }
-  renderMonitor();
+  m.lastResult = out.notified ? `已通知：${out.body}` : out.reason;
+  m.msg = out.notified ? '' : out.reason;
+  if (!opts.silent) renderMonitor();
+  return out;
 }
 
-/** 開啟 / 關閉背景監測（開啟需在點擊事件內，才能彈出權限詢問） */
+/** 每小時檢查的排程：先更新資料再檢查，然後排下一次。關閉監測時清掉計時器 */
+function scheduleMonitor() {
+  const m = state.monitor;
+  clearTimeout(m.timer);
+  m.timer = null; m.nextAt = null;
+  if (!m.on) return;
+  m.nextAt = Date.now() + CONFIG.MONITOR.intervalMin * 60000;
+  m.timer = setTimeout(monitorTick, CONFIG.MONITOR.intervalMin * 60000);
+}
+async function monitorTick() {
+  const m = state.monitor;
+  if (!m.on) return;
+  try { await refreshData(); } catch (e) { /* 更新失敗就用現有資料檢查 */ }
+  if (!m.on) return;
+  monitorCheck();
+  scheduleMonitor();
+}
+// 手機在背景時計時器會被凍結：回到前景若已超過下次檢查時間，立刻補檢查
+document.addEventListener('visibilitychange', () => {
+  const m = state.monitor;
+  if (document.visibilityState === 'visible' && m.on && m.nextAt && Date.now() >= m.nextAt) monitorTick();
+});
+
+/** 開啟 / 關閉背景監測（開啟需在點擊事件內，才能彈出權限詢問）；開啟後立即檢查一次 */
 async function setMonitoring(on) {
   const m = state.monitor;
-  m.msg = ''; m.testMsg = '';
-  if (!on) { m.on = false; m.lastStatus = null; renderMonitor(); return; }
+  m.msg = ''; m.testMsg = ''; m.lastResult = '';
+  if (!on) { m.on = false; m.pendingFirst = false; scheduleMonitor(); renderMonitor(); return; }
   m.on = true;
   const p = ensurePermission(); // 同步呼叫，保持在使用者手勢內
   renderMonitor();
   const { perm, reason } = await p;
   m.perm = perm; m.permReason = reason;
-  const subj = monitorSubject();
-  m.lastStatus = subj && subj.ev.status !== 'unknown' ? subj.ev.status : null; // 以目前燈號為基準，不立刻提醒
+  if (!m.on) return;
+  if (state.data) { m.pendingFirst = false; monitorCheck(); } else { m.pendingFirst = true; } // 資料還沒載入：載入完成後立即檢查
+  scheduleMonitor();
   renderMonitor();
 }
 
-/** 「立即測試通知」：遵守冷卻；沒有定位時以選取的跑點（或第一個跑點）示範 */
+/**
+ * 「立即測試通知」：以目前狀態產生相同格式的內文；三項皆綠燈時為「{行政區}｜測試通知：目前各項指標良好」。
+ * 沒有定位（或在市界外）時，以選取的點位（或第一個點位）的數值示範，並註明。
+ */
 async function testNotification() {
   const m = state.monitor;
-  let subj = monitorSubject();
-  if (!subj) {
+  let target = monitorTarget(), demo = '';
+  if (!target.ok) {
     const spot = SPOTS.find((x) => x.id === state.selectedId) || SPOTS[0];
-    const ev = state.evaluations[spot.id];
-    if (!ev) { m.testMsg = '資料載入中，請稍後再試'; renderMonitor(); return; }
-    subj = { district: spot.district, ev, reading: state.readings[spot.id] };
+    const reading = state.readings[spot.id];
+    if (!reading) { m.testMsg = '資料載入中，請稍後再試'; renderMonitor(); return; }
+    target = { ok: true, district: spot.district, reading };
+    demo = `（${target.district}：沒有定位，以「${spot.name}」的數值示範）`;
   }
-  const rem = cooldownRemainingMin(subj.district);
-  if (rem > 0) { m.testMsg = `冷卻中，剩 ${rem} 分鐘`; renderMonitor(); return; }
   if (notifySupport().ok && Notification.permission === 'default') {
     const p = await ensurePermission();
     m.perm = p.perm; m.permReason = p.reason;
   }
-  const res = await dispatchAlert({ district: subj.district, ev: subj.ev, reading: subj.reading, test: true });
-  m.testMsg = res.ok ? `已送出測試通知（${subj.district} 冷卻 ${CONFIG.MONITOR.cooldownMin} 分鐘）` : `已顯示橫幅（${res.reason}）`;
+  const a = notifyAssess(target.reading);
+  const body = notifyBody(target.district, a.items, true) || `${target.district}｜測試通知：目前各項指標良好`;
+  const res = await dispatchAlert({ body, status: a.items.length ? a.worst : 'green' });
+  m.testMsg = (res.ok ? '已送出測試通知' : `已顯示橫幅（${res.reason}）`) + demo;
   renderMonitor();
 }
 
 /** 監測區塊（側邊欄與窄螢幕設定選單各一份） */
 function renderMonitor() {
   const m = state.monitor;
-  const subj = monitorSubject();
+  const t = monitorTarget();
+  const hhmm = (d) => (d ? formatTaipei(d) : '—');
   let status;
   if (!m.on) status = '已關閉';
-  else if (!state.userPos) status = '需定位才能監測';
-  else {
-    const next = state.data ? formatTaipei(new Date(state.data.updatedAt.getTime() + CONFIG.REFRESH_MS)) : '—';
-    status = `監測中・每 10 分鐘檢查・${subj ? `${subj.district}目前${STATUS_META[subj.ev.status].label}` : '等待資料'}・下次約 ${next}`;
-  }
+  else status = `監測中・每小時檢查・${t.ok ? t.district : '無法監測'}・下次約 ${hhmm(m.nextAt ? new Date(m.nextAt) : null)}`;
   let permNote = '';
   if (m.on && m.perm === 'granted') permNote = '系統通知已啟用';
   else if (m.on && m.perm !== 'default') permNote = `${m.permReason || '無法使用系統通知'}，將只顯示頁面橫幅`;
+  const reason = m.on ? (m.lastCheck ? `上次檢查 ${hhmm(m.lastCheck)}：${m.lastResult || ''}` : (t.ok ? '' : t.reason)) : '';
   const html = `
     <div class="mon-row"><span class="field-label" id="monLabel">背景監測</span>
       <button type="button" class="switch" role="switch" aria-checked="${m.on}" aria-labelledby="monLabel" data-action="toggle-monitor"></button></div>
     <p class="mon-status">${escapeHtml(status)}</p>
     ${permNote ? `<p class="mon-note">${escapeHtml(permNote)}</p>` : ''}
-    ${m.msg ? `<p class="mon-note">${escapeHtml(m.msg)}</p>` : ''}
-    <p class="mon-note">頁面關閉後無法監測，請保持頁面開啟（可切到背景）。</p>
+    ${reason ? `<p class="mon-note mon-last">${escapeHtml(reason)}</p>` : ''}
+    <p class="mon-note">每小時檢查一次目前位置；頁面關閉或切到背景後無法監測</p>
     <p class="mon-note mon-ios">iPhone 需 iOS 16.4 以上，並先「分享 → 加入主畫面」，再從主畫面圖示開啟，才能收到系統通知。${isIOS() && !isStandalone() ? '<strong>目前是在 Safari 分頁中，尚未收得到通知。</strong>' : ''}</p>
-    <div class="mon-actions"><button type="button" class="btn" data-action="test-notify">立即測試通知</button>
-      <button type="button" class="link-btn" data-action="clear-cooldown">清除冷卻紀錄</button></div>
+    <div class="mon-actions"><button type="button" class="btn" data-action="test-notify">立即測試通知</button></div>
     <p class="mon-msg" role="status">${escapeHtml(m.testMsg)}</p>`;
   const active = document.activeElement;
   const act = active && active.dataset ? active.dataset.action : null;
@@ -5337,6 +5590,9 @@ function bootstrap() {
     const m = new URLSearchParams(location.search).get('mode');
     if (m && DATA_MODES.some((d) => d.id === m)) state.dataMode = m;
   } catch (e) { /* 忽略無效參數 */ }
+  document.querySelectorAll('.js-sheet-credit').forEach((d) => { d.innerHTML = `<span>${CREDIT_LINE_HTML}</span><button type="button" data-action="open-credits">資料來源</button>`; });
+  document.querySelectorAll('.js-credits').forEach((d) => d.insertAdjacentHTML('beforeend', `<div class="credits-body">${CREDITS_FULL_HTML}<p class="credit-note">地圖左下角常駐顯示底圖的版權標示；本專案的資料與判定僅供參考。</p></div>`));
+  try { localStorage.removeItem('safeair.cooldown.v1'); } catch (e) { /* 略過 */ } // 舊版的通知冷卻紀錄（已移除冷卻機制）
   state.sport = loadSport(); // 運動模式：記住上次的選擇（讀取失敗回到預設「慢跑（走路）」）
   initMap();
   bindUI();
@@ -5355,7 +5611,7 @@ window.SafeAir = {
   SPOTS, SPORTS, setSport, visibleSpots, sportText, spotArea, loadSport, SPORT_KEY, buildMockWeather, CONFIG, PM25_SOURCES, state, getFavStore: () => favStore, createFavStore, validateFavName, haversine, selectSpot,
   idwEstimate, moenvAdapter, lassAdapter, cleanStations, refreshData, setDataMode, currentTaipeiHourKey,
   classifyIndicator, evaluate, adviceFor, runTests, contrastRatio,
-  sortInsertIndex, planPlaceWeather, openLayerFromMetric, fetchPlaceWeather, favWxCache, FAV_WX_BATCH, parseWeather, splitWeatherPoints, loadWeatherCombined, weatherPoints, setLayer, getLayer: () => layerMode, getRain: () => state.rain, parseRain, rainStateFrom, buildMockRain, rainInterp, rainLevel, rainAreaShare, RAIN_COLORS, pointInPolygon, TAIPEI_OUTLINE, districtOf, buildPickPlace, pickAt, createLongPressDetector, setMonitoring, testNotification, monitorCheck, cooldownRemainingMin, clearCooldowns, shouldNotifyTransition, describeCause, recommendSpots, selectSearchPlace, geocode, clearSelection, setHeatmap, getHeatStats: () => heatField && heatField.stats, getHeatField: () => heatField, heatValueAt, heatPixelAt, buildHeatField,
+  sortInsertIndex, planPlaceWeather, openLayerFromMetric, fetchPlaceWeather, favWxCache, FAV_WX_BATCH, parseWeather, splitWeatherPoints, loadWeatherCombined, weatherPoints, setLayer, getLayer: () => layerMode, getRain: () => state.rain, parseRain, rainStateFrom, buildMockRain, rainInterp, rainLevel, rainAreaShare, RAIN_COLORS, pointInPolygon, TAIPEI_OUTLINE, districtOf, buildPickPlace, pickAt, createLongPressDetector, setMonitoring, testNotification, monitorCheck, notifyAssess, notifyBody, monitorTarget, scheduleMonitor, monitorTick, NOTIFY_TITLE, recommendSpots, selectSearchPlace, geocode, clearSelection, setHeatmap, getHeatStats: () => heatField && heatField.stats, getHeatField: () => heatField, heatValueAt, heatPixelAt, buildHeatField,
 };
 
 bootstrap();
