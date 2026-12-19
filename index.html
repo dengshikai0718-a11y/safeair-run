@@ -290,6 +290,12 @@ button { font: inherit; color: inherit; }
 .card-past { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 13px; color: var(--text); }
 .m-ign { margin-left: 6px; padding: 0 6px; border-radius: 8px; background: var(--hover); color: var(--text-2); font-size: 11px; font-weight: 600; }
 .metric.is-ignored .m-val { color: var(--text-2); }
+/* 可點的格子（PM2.5、降雨機率）：點一下直接開啟對應的熱力圖；紫外線、體感溫度沒有這些樣式 */
+.metric.is-link { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.metric.is-link:hover { background: var(--hover); border-color: var(--text-2); }
+.metric.is-link:active { background: var(--line); }
+.metric.is-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.metric .m-go { width: 14px; height: 14px; margin-left: auto; color: var(--text-2); }
 .card-desc { margin: 0; font-size: 13px; color: var(--text); line-height: 1.5; }
 .card-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
 .card-tags span { padding: 2px 8px; border-radius: 10px; background: var(--hover); font-size: 12px; color: var(--text); }
@@ -303,7 +309,7 @@ button { font: inherit; color: inherit; }
              justify-content: space-between; align-items: flex-start; row-gap: 8px; pointer-events: none; }
   #heatCtl > * { pointer-events: auto; }
   #favCtl { display: block; }
-  .heat-legend { order: 3; flex: 0 0 100%; pointer-events: none; }
+  .heat-legend { order: 3; flex: 0 0 100%; pointer-events: none; text-align: right; } /* 圖例列向右對齊 */
   .heat-legend > * { pointer-events: auto; }
   .heat-btn { width: var(--touch); padding: 0; border-radius: 50%; }
   .heat-btn .label { display: none; }
@@ -312,7 +318,7 @@ button { font: inherit; color: inherit; }
                 background: var(--surface); box-shadow: var(--shadow); font: 12px var(--font); color: var(--text); cursor: pointer; white-space: nowrap; }
   .lg-compact .sw { width: 12px; height: 12px; border-radius: 3px; }
   .lg-compact span.i { display: inline-flex; align-items: center; gap: 3px; }
-  .heat-legend .lg-full { display: none; position: absolute; top: calc(100% + 8px); left: 0; width: 232px; padding: 12px 14px;
+  .heat-legend .lg-full { display: none; position: absolute; top: calc(100% + 8px); right: 0; width: 232px; text-align: left; padding: 12px 14px;
                           background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
   .heat-legend.expanded .lg-full { display: block; }
   .layer-menu { top: calc(var(--touch) + 6px); }
@@ -387,28 +393,44 @@ button { font: inherit; color: inherit; }
 /* Bottom Sheet（窄螢幕）：收合 140px / 展開 80vh，可拖曳、點握把切換 */
 #sheet { display: none; }
 @media (max-width: 767.98px) {
-  :root { --sheet-offset: 152px; } /* 收合高度 140 + 12：定位鈕、縮放鈕、版權文字隨 Sheet 上移 */
+  /* 收合高度：露出標題、燈號、四項數值（2×2）。與 JS 的 SHEET_COLLAPSED_PX 相同（runTests 會檢查）。
+     --sheet-offset ＝ 收合高度 ＋ 12 ＋ 安全區：定位鈕、縮放鈕、版權文字隨 Sheet 上移，不被收合的 Sheet 蓋住 */
+  :root { --sheet-collapsed: 196px; --sheet-offset: calc(var(--sheet-collapsed) + 12px + env(safe-area-inset-bottom)); }
   #sheet {
     display: flex; flex-direction: column; position: absolute; z-index: 1000; left: 0; right: 0; bottom: 0;
-    height: 140px; background: var(--surface); border-radius: 20px 20px 0 0;
+    height: calc(var(--sheet-collapsed) + env(safe-area-inset-bottom)); background: var(--surface); border-radius: 20px 20px 0 0;
     box-shadow: 0 -4px 20px rgba(15, 23, 42, .16); transition: height .25s ease; touch-action: none;
     padding-bottom: env(safe-area-inset-bottom);
   }
   #sheet.expanded { height: 80vh; height: 80dvh; }
   #sheet.dragging { transition: none; }
-  .sheet-handle { flex: none; width: 100%; height: 28px; border: 0; background: transparent; cursor: grab; display: grid; place-items: center; touch-action: none; }
+  .sheet-handle { flex: none; width: 100%; height: 24px; border: 0; background: transparent; cursor: grab; display: grid; place-items: center; touch-action: none; }
   .sheet-handle::before { content: ""; width: 40px; height: 5px; border-radius: 3px; background: var(--line); }
   .sheet-handle:focus-visible { outline-offset: -4px; }
   .sheet-body { flex: 1; min-height: 0; overflow: hidden; touch-action: pan-y; }
   #sheet.expanded .sheet-body { overflow-y: auto; overscroll-behavior: contain; }
-  #sheet .card { margin: 0 12px 8px; border: 0; padding: 4px 4px 8px; }
-  #sheet:not(.expanded) .metrics, #sheet:not(.expanded) .card-foot, #sheet:not(.expanded) .card-note, #sheet:not(.expanded) .rec { display: none; }
-  #sheet:not(.expanded) .card-advice { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  #sheet:not(.expanded) .chip { margin-top: 6px; }
+  #sheet .card { margin: 0 12px 8px; border: 0; padding: 0 4px 8px; }
+  /* 收合：只留標題、燈號（色彩＋圖示＋文字）與四項數值；副標、建議、說明、推薦等文字展開後才顯示（不是刪除） */
+  #sheet:not(.expanded) .card-sub, #sheet:not(.expanded) .card-advice:not(.is-keep), #sheet:not(.expanded) .card-foot, #sheet:not(.expanded) .card-note,
+  #sheet:not(.expanded) .rec, #sheet:not(.expanded) .card-facts, #sheet:not(.expanded) .card-past, #sheet:not(.expanded) .card-tip { display: none; }
+  /* 版面：左側燈號圓點、右側動作鈕，標題與燈號文字上下排成兩列，四項數值（2×2）在下方 */
+  #sheet:not(.expanded) .card:not(.card-hint) { display: grid; grid-template-columns: auto 1fr auto; column-gap: 10px; align-items: center; margin-bottom: 4px; padding-bottom: 4px; }
+  #sheet:not(.expanded) .card-head { display: contents; }
+  #sheet:not(.expanded) .card-head .status-dot { grid-column: 1; grid-row: 1 / span 2; }
+  #sheet:not(.expanded) .card-head .titles { grid-column: 2; grid-row: 1; align-self: end; }
+  #sheet:not(.expanded) .chip { grid-column: 2; grid-row: 2; margin: 2px 0 0; justify-self: start; align-self: start; }
+  #sheet:not(.expanded) .card-actions { grid-column: 3; grid-row: 1 / span 2; }
+  #sheet:not(.expanded) .metrics { grid-column: 1 / -1; grid-row: 3; margin-top: 6px; gap: 6px; }
+  #sheet:not(.expanded) .metric { padding: 5px 10px; }
+  #sheet:not(.expanded) .metric .m-label { line-height: 1.2; }
+  #sheet:not(.expanded) .metric .m-val { margin-top: 0; font-size: 18px; line-height: 1.25; }
   .sheet-more { visibility: hidden; }
   #sheet.expanded .sheet-more { visibility: visible; }
   /* 展開時隱藏右下控制鈕（避免與 Sheet 重疊） */
   body.sheet-open .leaflet-bottom.leaflet-right { opacity: 0; pointer-events: none; }
+}
+@media (max-width: 359.98px) { /* 很窄的螢幕（例如 320px）：收合時隱藏「不計入」小標，避免多換一行（灰色圓點與灰色數字仍表示不計入） */
+  #sheet:not(.expanded) .m-ign { display: none; }
 }
 
 /* =====================================================================
@@ -489,6 +511,19 @@ button { font: inherit; color: inherit; }
 .fav-note { margin: 0; font-size: 12px; color: var(--text-2); line-height: 1.5; }
 .fav-block-note { margin: 4px 20px 10px; }
 
+/* 最愛清單排序：電腦版側邊欄有拖曳握把；手機版清單長按列拖動 */
+.fav-list li { display: flex; align-items: center; }
+.fav-list li > .fav-item { flex: 1; min-width: 0; }
+.fav-grip { flex: none; width: 24px; height: 44px; margin-left: -4px; display: grid; place-items: center; color: var(--text-2); border-radius: 8px; cursor: grab; touch-action: none; }
+.fav-grip:hover { background: var(--hover); }
+.fav-grip:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.fav-grip .icon { width: 16px; height: 16px; fill: currentColor; stroke: none; }
+.fav-list li.is-dragging { position: relative; z-index: 5; background: var(--surface); border-radius: 10px; box-shadow: 0 6px 18px rgba(15, 23, 42, .25); }
+.fav-list li.is-dragging .fav-item { background: var(--hover); }
+.fav-list li.is-dragging .fav-grip { cursor: grabbing; }
+body.fav-sorting { -webkit-user-select: none; user-select: none; cursor: grabbing; }
+.fav-menu .fav-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } /* 長按時不要跳出系統選單／選取文字 */
+
 /* 地圖：跑點標記的小星號、自選點位的星形標記 */
 .spot-marker .fav-badge { position: absolute; top: -5px; right: -5px; width: 18px; height: 18px; border-radius: 50%; background: var(--fav);
                           border: 2px solid #fff; display: grid; place-items: center; color: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, .4); }
@@ -532,6 +567,7 @@ button { font: inherit; color: inherit; }
   <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.8l2.9 5.9 6.5.95-4.7 4.6 1.1 6.5L12 17.7l-5.8 3.05 1.1-6.5-4.7-4.6 6.5-.95z"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></symbol>
   <symbol id="i-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.7 5.7c3.1 3.4 3.1 9.2 0 12.6M18.3 5.7c-3.1 3.4-3.1 9.2 0 12.6"/></symbol>
   <symbol id="i-run" viewBox="0 0 24 24"><circle cx="14" cy="4.5" r="1.8"/><path d="M8 21l3-6 3 2v5"/><path d="M6 12l2-4 4-1 3 3 3 1"/><path d="M11 15l1-5"/></symbol>
 </svg>
@@ -781,6 +817,7 @@ const CONFIG = {
   GEOCODER: { url: 'https://nominatim.openstreetmap.org/search', minIntervalMs: 1100, limit: 5 },
   REC: { radiusM: 5000, max: 3 }, // 換點推薦：5 km 內、最多 3 筆
   PICK: { holdMs: 500, moveTolPx: 10 }, // 地圖選點：觸控長按 500 ms、手指移動超過 10 px 即取消
+  FAV_SORT: { holdMs: 400, moveTolPx: 10 }, // 手機版最愛清單排序：長按約 0.4 秒才進入拖曳；手指先移動超過 10 px 視為捲動清單，不會誤觸拖曳
   MONITOR: { cooldownMin: 60 },         // 背景監測：同一行政區 60 分鐘內不重複提醒
   OPEN_METEO_URL: 'https://api.open-meteo.com/v1/forecast',
   // CARTO 底圖金鑰（CARTO 已改為需要免費 API 金鑰，否則回傳「API KEY REQUIRED」浮水印圖磚）。
@@ -1292,23 +1329,66 @@ function splitWeatherPoints(points, file) {
  * fetchFile / fetchLive 可注入（測試用）。
  */
 async function loadWeatherCombined(points, now = new Date(),
-  { fetchFile = () => fetchJson(`${CONFIG.WEATHER.url}?t=${Date.now()}`), fetchLive = loadWeatherLive } = {}) {
+  { fetchFile = () => fetchJson(`${CONFIG.WEATHER.url}?t=${Date.now()}`), fetchLive = loadWeatherLive, cache = favWxCache } = {}) {
   let file = null, fileReason = null;
   try { file = parseWeather(await fetchFile(), now); if (!file.ok) { fileReason = file.reason; file = null; } }
   catch (e) { fileReason = (e && e.code) || 'network'; }
   const { byKey, need, fromFile, missingSpots } = splitWeatherPoints(points, file);
   const notes = [];
+  let liveCount = 0;
   if (need.length) {
-    try {
-      Object.assign(byKey, (await fetchLive(need)).byKey);
-    } catch (e) {
-      if (missingSpots) throw e; // 點位也拿不到 → 整體改用 Mock（refreshData 處理）
-      for (const p of need) byKey[p.key] = { rain: null, uvi: null, feels: null, past: null };
-      notes.push(`目前位置／搜尋地點／自選最愛的即時氣象查詢失敗（${describeFailure('Open-Meteo', e)}），這些地點顯示「部分資料暫缺」`);
+    const r = await fetchPlaceWeather(need, { fetchLive, cache, now });
+    Object.assign(byKey, r.byKey);
+    liveCount = r.fetched;
+    if (r.failed.length) {
+      if (r.failed.some((p) => p.spotId !== undefined)) throw r.error; // 點位也拿不到 → 整體改用 Mock（refreshData 處理）
+      notes.push(`目前位置／搜尋地點／自選最愛的即時氣象查詢失敗（${describeFailure('Open-Meteo', r.error)}），這些地點顯示「部分資料暫缺」`);
     }
   }
   return { mode: 'live', sourceName: 'Open-Meteo', byKey, hourKey: currentTaipeiHourKey(now),
-           file: file ? { fetchedAt: file.fetchedAt, spots: fromFile } : null, fileReason, liveCount: need.length, missingSpots, notes };
+           file: file ? { fetchedAt: file.fetchedAt, spots: fromFile } : null, fileReason, liveCount, cached: need.length - liveCount, missingSpots, notes };
+}
+
+/**
+ * 自選最愛數量不限 → 瀏覽器查詢天氣的地點可能很多，因此：
+ *  1. 每小時快取：自選最愛（key 為 fav-…）的天氣以「台北整點」為單位快取，同一小時內不重複查詢
+ *     （Open-Meteo 的預報是每小時一筆；原本每 10 分鐘就全部重查一次）。
+ *  2. 分批：一次請求最多 FAV_WX_BATCH（50）個地點，依序送出，避免網址過長與瞬間大量請求。
+ *  3. 只查目前運動模式的最愛（weatherPoints 本來就只含目前模式），另一個模式切過去時才補查（也先看快取）。
+ * 回傳 { byKey, failed: [失敗批次的地點], error, fetched: 實際送出查詢的地點數 }；某一批失敗時其餘批次照常（失敗的地點天氣為缺值）。
+ */
+const FAV_WX_BATCH = 50;
+const favWxCache = new Map(); // key（fav-<id>）→ { hourKey, value }
+/** 規劃（純函式）：快取還有效的自選最愛直接取用；其餘依 batch 切成批次。回傳 { byKey: 取自快取, batches: [[地點…]…] } */
+function planPlaceWeather(points, cache, hourKey, batch = FAV_WX_BATCH) {
+  const byKey = {}, todo = [];
+  for (const p of points) {
+    const c = p.key.startsWith('fav-') ? cache.get(p.key) : null;
+    if (c && c.hourKey === hourKey) byKey[p.key] = c.value; else todo.push(p);
+  }
+  const batches = [];
+  for (let i = 0; i < todo.length; i += batch) batches.push(todo.slice(i, i + batch));
+  return { byKey, batches };
+}
+async function fetchPlaceWeather(points, { fetchLive = loadWeatherLive, cache = favWxCache, now = new Date(), batch = FAV_WX_BATCH } = {}) {
+  const hourKey = currentTaipeiHourKey(now);
+  const { byKey, batches } = planPlaceWeather(points, cache, hourKey, batch);
+  const failed = [];
+  let error = null, fetched = 0;
+  for (const chunk of batches) {
+    try {
+      const res = (await fetchLive(chunk)).byKey;
+      fetched += chunk.length;
+      for (const p of chunk) {
+        byKey[p.key] = res[p.key];
+        if (p.key.startsWith('fav-') && res[p.key]) cache.set(p.key, { hourKey, value: res[p.key] });
+      }
+    } catch (e) {
+      error = e; failed.push(...chunk);
+      for (const p of chunk) byKey[p.key] = { rain: null, uvi: null, feels: null, past: null };
+    }
+  }
+  return { byKey, failed, error, fetched };
 }
 
 /** 產生 Mock 測站：背景測站＋跑點錨點測站（時間戳記為最近 15 分鐘內） */
@@ -2028,12 +2108,13 @@ function runTests() {
     t('最愛：內建跑點不能改名', fs.rename('spot-2', '別名').ok, false);
     fs.addPlace({ lat: 25.0267, lng: 121.5435, name: '公司', sub: '大安區' });
     fs.addSpot(1); fs.addSpot(3);
-    t('最愛：滿 5 個', fs.items.length, 5);
-    t('最愛：isFull', fs.isFull(), true);
-    const sixth = fs.addSpot(4);
-    t('最愛：第 6 個被拒', sixth.ok, false);
-    t('最愛：已滿訊息', sixth.message, '這個運動模式的最愛已滿（5 個），請先移除一個');
-    t('最愛：已滿時自選點位也被拒', fs.addPlace({ ...taipei101, name: '第六個' }).code, 'full');
+    t('最愛：5 個', fs.items.length, 5);
+    t('最愛：沒有數量上限 — 第 6 個自選點位可以加入', fs.addPlace({ ...taipei101, name: '第六個' }).ok, true);
+    let moreOk = true;
+    for (let i = 0; i < 25; i++) moreOk = fs.addPlace({ lat: 25.03 + i * 0.001, lng: 121.53, name: `多${i}`, sub: '' }).ok && moreOk;
+    t('最愛：沒有數量上限 — 再加 25 個自選點位全部成功（共 31 個）', moreOk && fs.items.length === 31, true);
+    t('最愛：沒有 isFull／已滿訊息', fs.isFull === undefined && !('full' in FAV_MSG), true);
+    t('最愛：超過 5 個後仍存入儲存空間', JSON.parse(stA.m[FAV.key]).running.length, 31);
     const names = fs.items.map((x) => x.id);
     const reload = createFavStore(stA).load();
     t('最愛：重新載入後內容與順序相同', reload.items.map((x) => x.id).join(), names.join());
@@ -2077,16 +2158,16 @@ function runTests() {
     t('最愛分模式：慢跑模式只看到慢跑最愛', fm.items.map((x) => x.id).join() === ['spot-1', pr.item.id].join(), true);
     t('最愛分模式：get 與 hasSpot 跨模式都找得到（供移除與星號判斷）', fm.get('spot-21') !== null && fm.hasSpot(21), true);
     for (let i = 0; i < 3; i++) fm.addPlace({ lat: 25.0267 + i * 0.001, lng: 121.5435, name: `慢${i}`, sub: '' });
-    t('最愛分模式：慢跑已滿 5 個', fm.isFull() && fm.items.length === 5, true);
+    t('最愛分模式：慢跑有 5 個', fm.items.length, 5);
     fm.sportOverride = 'basketball';
-    t('最愛分模式：慢跑滿了不影響籃球（各自上限）', !fm.isFull() && fm.addPlace({ lat: 25.0300, lng: 121.5400, name: '球2', sub: '' }).ok, true);
-    t('最愛分模式：籃球再滿 5 個後被拒', (() => { for (let i = 0; i < 2; i++) fm.addPlace({ lat: 25.04 + i * 0.001, lng: 121.54, name: `球${i + 3}`, sub: '' }); return fm.addPlace({ lat: 25.05, lng: 121.54, name: '第六', sub: '' }).code; })(), 'full');
+    t('最愛分模式：各模式清單各自獨立（慢跑的數量不影響籃球）', fm.items.length === 2 && fm.addPlace({ lat: 25.0300, lng: 121.5400, name: '球2', sub: '' }).ok, true);
+    t('最愛分模式：沒有上限（籃球加到 9 個）', (() => { for (let i = 0; i < 6; i++) fm.addPlace({ lat: 25.04 + i * 0.001, lng: 121.54, name: `球${i + 3}`, sub: '' }); return fm.items.length; })(), 9);
     const stS = mem(); const fp = createFavStore(stS).load(); fp.sportOverride = 'running'; fp.addSpot(1); fp.sportOverride = 'basketball'; fp.addSpot(21);
     const saved = JSON.parse(stS.m[FAV.key]);
     t('最愛分模式：儲存格式 { v:2, running, basketball }', `${saved.v}|${saved.running.map((x) => x.spotId)}|${saved.basketball.map((x) => x.spotId)}`, '2|1|21');
     const fr = createFavStore(stS).load(); fr.sportOverride = 'basketball';
     t('最愛分模式：重新載入各模式內容相同', fr.items.map((x) => x.id).join() + '|' + (fr.sportOverride = 'running', fr.items.map((x) => x.id).join()), 'spot-21|spot-1');
-    // v1 → v2 轉換（一次性）：內建點位依其運動歸類，自選地點全歸慢跑；舊鍵刪除；每個模式最多 5 個
+    // v1 → v2 轉換（一次性）：內建點位依其運動歸類，自選地點全歸慢跑；舊鍵刪除
     const v1 = mem();
     v1.removeItem = (k) => { delete v1.m[k]; };
     v1.m[FAV.keyV1] = JSON.stringify({ v: 1, items: [
@@ -2099,10 +2180,10 @@ function runTests() {
     mg.sportOverride = 'running';
     const runIds = mg.items.map((x) => x.id).join();
     mg.sportOverride = 'basketball';
-    t('舊最愛轉換：內建跑點歸慢跑、自選地點歸慢跑（上限 5，其餘捨棄）', runIds, 'spot-2,p-1,p-2,p-3,p-4');
+    t('舊最愛轉換：內建跑點歸慢跑、自選地點歸慢跑（沒有數量上限，全部保留）', runIds, 'spot-2,p-1,p-2,p-3,p-4,p-5');
     t('舊最愛轉換：內建球場歸籃球', mg.items.map((x) => x.id).join(), 'spot-21');
     t('舊最愛轉換：寫入 v2、刪除 v1', FAV.key in v1.m && !(FAV.keyV1 in v1.m), true);
-    t('舊最愛轉換：第二次載入直接讀 v2（內容相同）', createFavStore(v1).load().all.length, 6);
+    t('舊最愛轉換：第二次載入直接讀 v2（內容相同）', createFavStore(v1).load().all.length, 7);
     const v1bad = mem(); v1bad.m[FAV.keyV1] = '{oops';
     t('舊最愛轉換：舊資料毀損 → 空，不拋錯', createFavStore(v1bad).load().all.length, 0);
   }
@@ -2149,19 +2230,17 @@ function runTests() {
       toggleFavoriteFromCard('outside');
       t('最愛介面：市界外提示「目前僅支援台北市」', document.getElementById('toast').textContent, '目前僅支援台北市');
       t('最愛介面：市界外不會加入', favStore.items.length, 2);
-      // 滿 5 個
+      // 沒有數量上限
       favStore.addSpot(1); favStore.addSpot(3); favStore.addSpot(4);
       selectSpot(5);
-      t('最愛介面：已滿（5 個）', favStore.items.length, 5);
-      t('最愛介面：已滿時 ☆ 停用', document.querySelector('.js-card .fav-btn').getAttribute('aria-disabled'), 'true');
-      t('最愛介面：已滿提示文字', document.querySelector('.js-card').innerText.includes('最愛已滿（5 個），請先移除一個'), true);
-      t('最愛介面：標題標明目前模式', favsText().includes('我的最愛・慢跑（走路）'), true);
+      t('最愛介面：已有 5 個', favStore.items.length, 5);
+      t('最愛介面：第 6 個 ☆ 仍可點（沒有停用外觀、沒有「已滿」提示）', document.querySelector('.js-card .fav-btn').getAttribute('aria-disabled') === null && !document.querySelector('.js-card').innerText.includes('已滿'), true);
+      t('最愛介面：標題標明目前模式與數量（不再顯示 /5）', favsText().includes('我的最愛・慢跑（走路）') && !favsText().includes('/5'), true);
       toggleFavoriteFromCard('spot:5');
-      t('最愛介面：已滿時點 ☆ 不會加入', favStore.items.length, 5);
-      t('最愛介面：已滿時 toast 提示', document.getElementById('toast').textContent, '這個運動模式的最愛已滿（5 個），請先移除一個');
+      t('最愛介面：點 ☆ 加入第 6 個', favStore.items.length, 6);
       // 移除
       toggleFavoriteFromCard('spot:2');
-      t('最愛介面：移除跑點', favStore.items.length === 4 && !favStore.hasSpot(2), true);
+      t('最愛介面：移除跑點', favStore.items.length === 5 && !favStore.hasSpot(2), true);
       t('最愛介面：移除後小星號消失', !!spotMarkers.get(2).getElement().querySelector('.fav-badge'), false);
       t('最愛介面：移除後可再加入（☆ 恢復）', document.querySelector('.js-card .fav-btn') !== null, true);
     } finally {
@@ -2350,7 +2429,7 @@ function runTests() {
       t('最愛依模式：切回慢跑 → 籃球自選最愛的資訊卡關閉', `${state.cardFocus}|${state.favFocusId}`, 'null|null');
       t('最愛依模式：切回慢跑，清單回到慢跑的最愛', favNames().join(), '大安森林公園,慢跑家');
       t('最愛依模式：切回慢跑，自選地點的天氣仍在（沒有重複查詢、數值不變）', !!state.favReadings[pRun.id], true);
-      t('最愛依模式：每個模式各自上限 5 個（切換模式後籃球仍只有 2 個）', (() => { setSport('basketball'); const n = favStore.items.length; setSport('running'); return n; })(), 2);
+      t('最愛依模式：各模式清單各自獨立（切換模式後籃球仍只有 2 個）', (() => { setSport('basketball'); const n = favStore.items.length; setSport('running'); return n; })(), 2);
       // 不再自動切換
       selectSpot(21, { pan: false });
       t('不再自動切換：慢跑模式下選到籃球場，運動模式不變', state.sport, 'running');
@@ -2456,6 +2535,186 @@ function runTests() {
       clearSelection();
       state.selectedId = keep.sel; state.cardFocus = keep.focus; state.searchPlace = keep.place;
       render();
+    }
+  }
+  // ---- 最愛清單拖曳排序、儲存與各模式獨立（階段 G 提前完成）----
+  {
+    const mem = () => { const m = {}; return { m, getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; };
+    const st = mem(), fs = createFavStore(st).load();
+    fs.sportOverride = 'running'; fs.addSpot(1); fs.addSpot(2); fs.addSpot(3);
+    const pl = fs.addPlace({ lat: 25.0338, lng: 121.5645, name: '排序測試', sub: '信義區' }).item;
+    fs.sportOverride = 'basketball'; fs.addSpot(21); fs.addSpot(22); fs.addSpot(23);
+    fs.sportOverride = 'running';
+    const ids = () => fs.items.map((x) => x.id).join();
+    t('排序：預設為加入順序', ids(), `spot-1,spot-2,spot-3,${pl.id}`);
+    t('排序：reorder 成功', fs.reorder([pl.id, 'spot-3', 'spot-1', 'spot-2']).ok, true);
+    t('排序：順序改變', ids(), `${pl.id},spot-3,spot-1,spot-2`);
+    t('排序：結果存入儲存空間', JSON.parse(st.m[FAV.key]).running.map((x) => x.id || `spot-${x.spotId}`).join(), `${pl.id},spot-3,spot-1,spot-2`);
+    const rl = createFavStore(st).load(); rl.sportOverride = 'running';
+    t('排序：重新載入後保留', rl.items.map((x) => x.id).join(), `${pl.id},spot-3,spot-1,spot-2`);
+    t('排序：缺少項目被拒、順序不變', `${fs.reorder(['spot-1', 'spot-2']).code}|${ids()}`, `invalid|${pl.id},spot-3,spot-1,spot-2`);
+    t('排序：重複或不存在的項目被拒', `${fs.reorder(['spot-1', 'spot-1', 'spot-2', 'spot-3']).code}|${fs.reorder(['spot-1', 'spot-2', 'spot-3', 'nope']).code}`, 'invalid|invalid');
+    t('排序：不能混入另一個模式的最愛', fs.reorder([pl.id, 'spot-3', 'spot-1', 'spot-21']).code, 'invalid');
+    fs.sportOverride = 'basketball';
+    t('排序：各模式獨立（慢跑重排不影響籃球）', ids(), 'spot-21,spot-22,spot-23');
+    fs.reorder(['spot-23', 'spot-21', 'spot-22']);
+    fs.sportOverride = 'running';
+    t('排序：各模式獨立（籃球重排不影響慢跑）', ids(), `${pl.id},spot-3,spot-1,spot-2`);
+    const rl2 = createFavStore(st).load(); rl2.sportOverride = 'basketball';
+    t('排序：籃球的順序也保留', rl2.items.map((x) => x.id).join(), 'spot-23,spot-21,spot-22');
+    t('排序：moveBy 往下一格', (fs.moveBy('spot-3', 1), ids()), `${pl.id},spot-1,spot-3,spot-2`);
+    t('排序：moveBy 往上一格', (fs.moveBy('spot-3', -1), ids()), `${pl.id},spot-3,spot-1,spot-2`);
+    t('排序：moveBy 在最上面再往上 → 不動', (() => { const r = fs.moveBy(pl.id, -1); return `${r.ok}|${r.moved}|${ids()}`; })(), `true|false|${pl.id},spot-3,spot-1,spot-2`);
+    t('排序：moveBy 在最下面再往下 → 不動', fs.moveBy('spot-2', 1).moved, false);
+    t('排序：moveBy 不存在的項目', fs.moveBy('nope', 1).ok, false);
+    t('排序：目標位置計算（其他列中心 10、30、50）', [5, 20, 30, 40, 60].map((y) => sortInsertIndex([10, 30, 50], y)).join(), '0,1,1,2,3');
+    t('排序：沒有其他列時位置為 0', sortInsertIndex([], 100), 0);
+    t('排序：手機長按約 0.4 秒、移動超過 10 px 視為捲動', `${CONFIG.FAV_SORT.holdMs}|${CONFIG.FAV_SORT.moveTolPx}`, '400|10');
+    // 介面
+    if (state.data) {
+      const realStore = favStore, realWarned = favWarned, keepSport = state.sport;
+      const keep = { sel: state.selectedId, focus: state.cardFocus, place: state.searchPlace };
+      const m2 = {};
+      favStore = createFavStore({ getItem: (k) => (k in m2 ? m2[k] : null), setItem: (k, v) => { m2[k] = String(v); } }).load();
+      try {
+        setSport('running'); clearSelection(); closeMenus();
+        favStore.addSpot(1); favStore.addSpot(2); favStore.addSpot(3); favStore.addSpot(4);
+        ensureFavWeather(); render();
+        const side = () => [...document.querySelector('.js-favs').querySelectorAll('li[data-fav-id]')];
+        const menuRows = () => [...document.getElementById('favMenu').querySelectorAll('li[data-fav-id]')];
+        const order = () => side().map((li) => li.dataset.favId).join();
+        t('排序介面：電腦版側邊欄每列有拖曳握把', side().length === 4 && side().every((li) => li.querySelector('.fav-grip')), true);
+        t('排序介面：握把有名稱與操作說明', side().every((li) => li.querySelector('.fav-grip').getAttribute('aria-label').includes('調整順序')), true);
+        t('排序介面：手機清單的列沒有握把（改為長按）', menuRows().length === 4 && menuRows().every((li) => !li.querySelector('.fav-grip')), true);
+        t('排序介面：手機清單與側邊欄順序相同', menuRows().map((li) => li.dataset.favId).join(), order());
+        // 鍵盤
+        const g0 = side()[0].querySelector('.fav-grip');
+        g0.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        t('排序介面：握把按下方向鍵 → 往下移一格並重繪', order(), 'spot-2,spot-1,spot-3,spot-4');
+        t('排序介面：移動後焦點留在同一個項目的握把', document.activeElement && document.activeElement.dataset.favGrip, 'spot-1');
+        t('排序介面：手機清單同步更新順序', menuRows().map((li) => li.dataset.favId).join(), 'spot-2,spot-1,spot-3,spot-4');
+        t('排序介面：順序已存入儲存空間', JSON.parse(m2[FAV.key]).running.map((x) => `spot-${x.spotId}`).join(), 'spot-2,spot-1,spot-3,spot-4');
+        // 指標拖曳（電腦版側邊欄可見時才測；窄螢幕視窗下側邊欄是隱藏的）
+        if (side()[0].getBoundingClientRect().height > 0) {
+          const ev = (type, li, y, extra = {}) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'mouse', button: 0, clientX: 30, clientY: y, ...extra });
+          const mid = (li) => { const r = li.getBoundingClientRect(); return r.top + r.height / 2; };
+          let rows = side();
+          const grip = rows[0].querySelector('.fav-grip');
+          grip.dispatchEvent(ev('pointerdown', rows[0], mid(rows[0])));
+          t('拖曳：按下握把立即進入拖曳（列浮起）', side()[0].classList.contains('is-dragging') && document.body.classList.contains('fav-sorting'), true);
+          rows = side();
+          document.dispatchEvent(ev('pointermove', rows[0], mid(rows[2]) + 2));
+          t('拖曳：移到第三列下方 → 即時重排為 1、3、2、4（被拖的第一列排到第三位）', order(), 'spot-1,spot-3,spot-2,spot-4');
+          t('拖曳：被拖的列是第 3 列', side().findIndex((li) => li.classList.contains('is-dragging')), 2);
+          render();
+          t('拖曳：拖曳中資料更新不會打斷（不重繪）', !!document.querySelector('.js-favs li.is-dragging'), true);
+          document.dispatchEvent(ev('pointerup', rows[0], mid(rows[2]) + 2));
+          t('拖曳：放開後結束拖曳（順序 1、3、2、4、不再是拖曳狀態）', `${order()}|${document.body.classList.contains('fav-sorting')}|${!!document.querySelector('.js-favs li.is-dragging')}`, 'spot-1,spot-3,spot-2,spot-4|false|false');
+          t('拖曳：結果存入儲存空間', JSON.parse(m2[FAV.key]).running.map((x) => `spot-${x.spotId}`).join(), order());
+          t('拖曳：放開後立刻的 click 不會開啟資訊卡', (() => { const before = state.cardFocus; side()[0].querySelector('.fav-item').click(); return state.cardFocus === before; })(), true);
+          // 取消（pointercancel）→ 不改變順序
+          const keepOrder = order();
+          rows = side();
+          rows[0].querySelector('.fav-grip').dispatchEvent(ev('pointerdown', rows[0], mid(rows[0])));
+          document.dispatchEvent(ev('pointermove', rows[0], mid(rows[3]) + 2));
+          document.dispatchEvent(ev('pointercancel', rows[0], mid(rows[3]) + 2));
+          t('拖曳：取消（pointercancel）不改變順序', order(), keepOrder);
+        }
+      } finally {
+        favStore = realStore; favWarned = realWarned;
+        if (favDrag) favDragEnd(false);
+        favSortSuppressUntil = 0;
+        closeMenus(); setSport(keepSport);
+        clearSelection();
+        state.selectedId = keep.sel; state.cardFocus = keep.focus; state.searchPlace = keep.place;
+        render();
+      }
+    }
+  }
+  // ---- 手機版收合 Sheet、提示框、圖例對齊、點格子開熱力圖、最愛天氣查詢量（階段 G 提前完成）----
+  {
+    // 讀手機版（max-width: 767.98px）媒體查詢內的 CSS 規則，桌面視窗也能檢查
+    const mobileRules = [];
+    for (const sh of document.styleSheets) {
+      let rules; try { rules = sh.cssRules; } catch (e) { continue; }
+      for (const r of rules) if (r.media && r.media.mediaText.includes('767.98') && r.media.mediaText.includes('max-width')) for (const x of r.cssRules) mobileRules.push(x);
+    }
+    const ruleFor = (sel) => mobileRules.filter((r) => r.selectorText && r.selectorText.split(',').map((x) => x.trim()).includes(sel));
+    const hiddenInCollapsed = (cls) => ruleFor(`#sheet:not(.expanded) ${cls}`).some((r) => r.style.display === 'none');
+    t('收合 Sheet：副標、建議、說明、推薦、特色、過去降雨、提示在收合時隱藏（展開後才顯示）', ['.card-sub', '.card-advice:not(.is-keep)', '.card-foot', '.card-note', '.rec', '.card-facts', '.card-past', '.card-tip'].every(hiddenInCollapsed), true);
+    t('收合 Sheet：四項數值、標題、燈號不在隱藏清單（常駐顯示）', ['.metrics', '.metric', '.card-title', '.chip', '.status-dot'].every((c) => !hiddenInCollapsed(c)), true);
+    t('收合 Sheet：「目前僅支援台北市」這類唯一訊息（is-keep）不會被隱藏', !!ruleFor('#sheet:not(.expanded) .card-advice:not(.is-keep)').length && outOfScopeCardHtml({ name: 'x', sub: '', lat: 0, lng: 0 }).includes('card-advice is-keep'), true);
+    t('收合 Sheet：四項數值維持 2×2', getComputedStyle(document.querySelector('.metrics') || document.body).gridTemplateColumns.split(' ').length === 2 || !document.querySelector('.metrics'), true);
+    const rootRule = mobileRules.find((r) => r.selectorText === ':root');
+    t('收合 Sheet：CSS 收合高度與 JS 的 SHEET_COLLAPSED_PX 相同', rootRule && parseFloat(rootRule.style.getPropertyValue('--sheet-collapsed')) === SHEET_COLLAPSED_PX, true);
+    t('收合 Sheet：右下控制鈕的位移（--sheet-offset）依收合高度計算，不被 Sheet 蓋住', !!rootRule && rootRule.style.getPropertyValue('--sheet-offset').includes('--sheet-collapsed'), true);
+    t('收合 Sheet：DOM 仍保留副標與建議文字（只是收合時不顯示）', (() => { const kp = [state.selectedId, state.cardFocus]; selectSpot(1, { pan: false }); const c = document.querySelector('.js-card'); const ok = !!c.querySelector('.card-sub') && !!c.querySelector('.card-advice') && c.querySelectorAll('.metric').length === 4; state.selectedId = kp[0]; state.cardFocus = kp[1]; render(); return ok; })(), true);
+    t('圖例：手機版向右對齊', ruleFor('.heat-legend').some((r) => r.style.textAlign === 'right'), true);
+    t('圖例：手機版展開的說明面板靠右', ruleFor('.heat-legend .lg-full').some((r) => r.style.right === '0px'), true);
+    // 提示框：電腦版有、手機版沒有
+    const spotsOnMap = [...spotMarkers.values()];
+    t(isNarrow() ? '提示框：手機版（< 768px）點位標記沒有提示框' : '提示框：電腦版點位標記有提示框（滑鼠移上去）', spotsOnMap.length > 0 && spotsOnMap.every((mk) => (isNarrow() ? !mk.getTooltip() : !!mk.getTooltip())), true);
+    // 點資訊卡格子開熱力圖
+    if (state.data && state.dataMode !== 'live') {
+      const prev = { layer: layerMode, slot: state.rainSlot, sel: state.selectedId, focus: state.cardFocus, sheet: state.sheetExpanded };
+      try {
+        setLayer('off'); selectSpot(1, { pan: false });
+        const card = () => document.querySelector('.js-card');
+        const mt = (k) => [...card().querySelectorAll('.metric')].find((x) => x.querySelector('.m-label').textContent.includes(k));
+        t('格子：PM2.5、降雨機率格可點（role=button、可聚焦、有說明）', ['PM2.5', '降雨機率'].every((k) => mt(k).getAttribute('role') === 'button' && mt(k).tabIndex === 0 && mt(k).dataset.openLayer && /熱力圖/.test(mt(k).getAttribute('aria-label'))), true);
+        t('格子：紫外線、體感溫度格不可點（沒有 role、tabindex、點擊外觀）', ['紫外線', '體感溫度'].every((k) => !mt(k).hasAttribute('role') && !mt(k).hasAttribute('tabindex') && !mt(k).dataset.openLayer && !mt(k).classList.contains('is-link') && getComputedStyle(mt(k)).cursor !== 'pointer'), true);
+        t('格子：PM2.5、降雨機率格有手指游標與圖層小圖示', ['PM2.5', '降雨機率'].every((k) => getComputedStyle(mt(k)).cursor === 'pointer' && !!mt(k).querySelector('.m-go')), true);
+        mt('紫外線').click(); mt('體感溫度').click();
+        t('格子：點紫外線、體感溫度不做任何事（圖層維持關閉）', layerMode, 'off');
+        mt('PM2.5').click();
+        t('格子：點 PM2.5 → 開啟 PM2.5 熱力圖', layerMode, 'pm25');
+        selectSpot(1, { pan: false });
+        mt('PM2.5').click();
+        t('格子：已經是 PM2.5 時再點，不會關閉圖層', layerMode, 'pm25');
+        state.rainSlot = 5; selectSpot(1, { pan: false });
+        mt('降雨機率').click();
+        t('格子：點降雨機率 → 開啟降雨機率熱力圖、時間滑桿在「現在」', `${layerMode}|${state.rainSlot}|${document.getElementById('rainSlider') ? document.getElementById('rainSlider').value : '無滑桿'}`, 'rain|0|0');
+        state.rainSlot = 4; renderRainUi(); selectSpot(1, { pan: false });
+        mt('降雨機率').click();
+        t('格子：已在降雨圖層、滑桿在其他時段時再點 → 滑桿拉回「現在」', `${layerMode}|${state.rainSlot}`, 'rain|0');
+        selectSpot(1, { pan: false });
+        mt('PM2.5').click();
+        t('格子：從降雨圖層點 PM2.5 → 切到 PM2.5 圖層', layerMode, 'pm25');
+        selectSpot(1, { pan: false });
+        mt('降雨機率').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        t('格子：鍵盤 Enter 也能開啟', layerMode, 'rain');
+        // 其他資訊卡（目前位置之外的地點、籃球有遮雨棚）也適用
+        setLayer('off'); state.userPos = state.userPos || null;
+        const kp = state.sport; setSport('basketball'); selectSpot(22, { pan: false });
+        mt('降雨機率').click();
+        t('格子：籃球資訊卡（有遮雨棚、降雨不計入）的降雨機率格也能開圖層', layerMode, 'rain');
+        setSport(kp);
+        // 窄螢幕：Sheet 展開時點格子，Sheet 先收合
+        if (isNarrow()) {
+          setLayer('off'); selectSpot(1, { pan: false }); setSheet(true); mt('PM2.5').click();
+          t('格子：手機版 Sheet 展開時點格子 → Sheet 收合、圖層開啟', `${state.sheetExpanded}|${layerMode}`, 'false|pm25');
+        }
+      } finally {
+        setLayer(prev.layer); state.rainSlot = prev.slot; renderRainUi();
+        setSheet(prev.sheet);
+        state.selectedId = prev.sel; state.cardFocus = prev.focus; render();
+      }
+    }
+    // 最愛天氣查詢：每小時快取＋分批（階段 G：最愛數量不限）
+    {
+      const cache = new Map(), H = '2026-12-19T14:00', pts = (n, pre = 'fav-') => Array.from({ length: n }, (_, i) => ({ key: `${pre}${i}`, lat: 25 + i * 0.0001, lng: 121.5 }));
+      const p0 = planPlaceWeather(pts(120), cache, H);
+      t('最愛天氣：120 個最愛分成 3 批（50＋50＋20），一次請求最多 50 個地點', `${FAV_WX_BATCH}|${p0.batches.map((b) => b.length).join('+')}`, '50|50+50+20');
+      t('最愛天氣：沒有最愛、或只有 1 個時不分批', `${planPlaceWeather([], cache, H).batches.length}|${planPlaceWeather(pts(1), cache, H).batches.length}`, '0|1');
+      for (const b of p0.batches) for (const p of b) cache.set(p.key, { hourKey: H, value: { rain: 1, uvi: 1, feels: 1, past: 0 } });
+      const p1 = planPlaceWeather(pts(120), cache, H);
+      t('最愛天氣：同一個整點內不重複查詢（全部取自快取）', `${p1.batches.length}|${Object.keys(p1.byKey).length}`, '0|120');
+      const p2 = planPlaceWeather(pts(120), cache, '2026-12-19T15:00');
+      t('最愛天氣：整點換了才重新查詢', `${p2.batches.length}|${Object.keys(p2.byKey).length}`, '3|0');
+      const p3 = planPlaceWeather([...pts(3), { key: 'user', lat: 25, lng: 121.5 }, { key: 'search', lat: 25, lng: 121.5 }], cache, H);
+      t('最愛天氣：目前位置、搜尋地點、地圖選點不快取（每次都查）', `${p3.batches.map((b) => b.map((p) => p.key).join()).join('|')}`, 'user,search');
+      const p4 = planPlaceWeather([...pts(2), ...pts(3, 'fav-new')], cache, H);
+      t('最愛天氣：新加入的最愛才需要查詢（其餘取自快取）', `${Object.keys(p4.byKey).length}|${p4.batches[0].map((p) => p.key).join()}`, '2|fav-new0,fav-new1,fav-new2');
     }
   }
   // ---- 階段 D+：點位天氣檔（data/weather.json）----
@@ -2716,12 +2975,16 @@ function renderMarkers() {
         title: spot.name, alt: spot.name, keyboard: true, riseOnHover: true,
       }).addTo(map);
       marker.on('click', () => selectSpot(spot.id));
-      marker.bindTooltip(spot.name, { direction: 'top', offset: [0, -18] });
       spotMarkers.set(spot.id, marker);
     }
     const isFav = favStore.hasSpot(spot.id);
     marker.setIcon(spotIcon(status, selected, isFav));
-    marker.setTooltipContent(spotTooltipHtml(spot));
+    // 提示框只在電腦版（滑鼠移上去）顯示；手機版（< 768px）資訊已在 Bottom Sheet，點標記不再跳出提示框
+    if (isNarrow()) { if (marker.getTooltip()) marker.unbindTooltip(); }
+    else {
+      if (!marker.getTooltip()) marker.bindTooltip(spot.name, { direction: 'top', offset: [0, -18] });
+      marker.setTooltipContent(spotTooltipHtml(spot));
+    }
     marker.setZIndexOffset(selected ? 1000 : 0);
     // 標記的無障礙名稱同時包含狀態文字
     const el = marker.getElement();
@@ -2897,7 +3160,10 @@ function render() {
 
 /** 目前是否為窄螢幕版面（< 768px） */
 const isNarrow = () => !window.matchMedia('(min-width: 768px)').matches;
-const SHEET_COLLAPSED_PX = 140;
+const SHEET_COLLAPSED_PX = 196; // 與 CSS 的 --sheet-collapsed 相同
+/** iPhone 底部安全區（Sheet 以 padding-bottom 吃掉這段，所以實際收合高度要加上它） */
+const safeBottomPx = () => parseFloat(getComputedStyle(document.getElementById('sheet')).paddingBottom) || 0;
+const sheetCollapsedPx = () => SHEET_COLLAPSED_PX + safeBottomPx();
 
 /**
  * 飛到指定座標。窄螢幕時 Bottom Sheet 蓋住下方，把目標偏移到「可見地圖區」的中央。
@@ -2907,7 +3173,7 @@ function flyToPoint(lat, lng, zoom, duration = 0.6) {
   let target = L.latLng(lat, lng);
   if (isNarrow()) {
     const pt = map.project(target, z);
-    pt.y += SHEET_COLLAPSED_PX / 2;
+    pt.y += sheetCollapsedPx() / 2;
     target = map.unproject(pt, z);
   }
   map.flyTo(target, z, { duration });
@@ -2952,7 +3218,7 @@ function selectSearchPlace(place) {
   renderSearchMarker();
   if (place.kind === 'pick') {
     // 地圖選點：不移動地圖，除非該點被窄螢幕的 Bottom Sheet 蓋住
-    if (isNarrow() && map.latLngToContainerPoint([place.lat, place.lng]).y > map.getSize().y - SHEET_COLLAPSED_PX - 50) {
+    if (isNarrow() && map.latLngToContainerPoint([place.lat, place.lng]).y > map.getSize().y - sheetCollapsedPx() - 50) {
       flyToPoint(place.lat, place.lng, 0, 0.4);
     }
   } else {
@@ -3042,14 +3308,21 @@ function pastRainHtml(ev, reading) {
   return `<p class="card-past ${cls}"><span class="lv-dot" role="img" aria-label="${LEVEL_TEXT[ign ? 'ignored' : lv || 'none']}"></span>過去 3 小時降雨 <b class="num">${txt}</b>（模式估計）${ign ? '<small class="m-ign">不計入</small>' : ''}</p>`;
 }
 
+/** 有熱力圖的指標 → 對應的圖層（資訊卡的格子可點）；紫外線、體感溫度沒有 */
+const METRIC_LAYER = { pm25: 'pm25', rain: 'rain' };
+
 /** 單項指標格：標籤＋燈號圓點、數值（缺值顯示「—」） */
 function metricHtml(ind, reading, ev) {
   const v = reading ? reading[ind.key] : null;
   const lv = ev && ev.levels ? ev.levels[ind.key] : null;
   const ign = !!(ev && ev.ignored && ev.ignored.includes(ind.key)); // 有遮雨棚：降雨、紫外線不計入燈號（仍顯示數值）
   const cls = lv ? STATUS_META[lv].cls : 'st-unknown';
-  return `<div class="metric ${cls}${ign ? ' is-ignored' : ''}">
-    <div class="m-label"><span class="lv-dot" role="img" aria-label="${LEVEL_TEXT[ign ? 'ignored' : lv || 'none']}"></span>${ind.label}${ign ? '<small class="m-ign">不計入</small>' : ''}</div>
+  // PM2.5、降雨機率有對應的熱力圖：整格可點（直接開啟該圖層）；紫外線、體感溫度沒有熱力圖，維持一般格子（不可點）
+  const layer = METRIC_LAYER[ind.key];
+  const valTxt = v === null || v === undefined ? '無資料' : `${fmtVal(v, ind.digits)} ${ind.unit}`;
+  const link = layer ? ` role="button" tabindex="0" data-open-layer="${layer}" title="開啟${LAYER_NAMES[layer]}熱力圖" aria-label="${ind.label} ${valTxt}，開啟${LAYER_NAMES[layer]}熱力圖"` : '';
+  return `<div class="metric ${cls}${ign ? ' is-ignored' : ''}${layer ? ' is-link' : ''}"${link}>
+    <div class="m-label"><span class="lv-dot" role="img" aria-label="${LEVEL_TEXT[ign ? 'ignored' : lv || 'none']}"></span>${ind.label}${ign ? '<small class="m-ign">不計入</small>' : ''}${layer ? iconSvg('i-layers', 'm-go') : ''}</div>
     <div class="m-val num">${fmtVal(v, ind.digits)}${v === null || v === undefined ? '' : `<small>${ind.unit}</small>`}</div>
   </div>`;
 }
@@ -3100,7 +3373,7 @@ function outOfScopeCardHtml(place) {
       <div class="titles"><h2 class="card-title">${escapeHtml(place.name)}</h2><p class="card-sub">${escapeHtml(place.sub || '搜尋位置')}</p></div>
       <div class="card-actions">${favBtnHtml('outside', false, FAV_MSG.outside)}<button type="button" class="card-close" data-action="clear-selection" aria-label="取消選取，回到台北">${iconSvg('i-x')}</button></div>
     </div>
-    <p class="card-advice">目前僅支援台北市</p>
+    <p class="card-advice is-keep">目前僅支援台北市</p>
   </article>`;
 }
 
@@ -3145,10 +3418,9 @@ function infoCardHtml() {
   if (state.cardFocus === 'search' && place) {
     if (!place.inTaipei) return outOfScopeCardHtml(place);
     if (!state.searchEvaluation) return hint('資料載入中…');
-    const full = favStore.isFull();
     return cardHtml({ title: place.name, sub: place.sub || '搜尋位置', ev: state.searchEvaluation, reading: state.searchReading,
                       closable: true, ref: { lat: place.lat, lng: place.lng, excludeId: null, kind: 'place' },
-                      actions: favBtnHtml('temp', false, full ? FAV_MSG.full : ''), favNote: full ? FAV_MSG.full : '',
+                      actions: favBtnHtml('temp', false),
                       below: state.favEditing && state.favEditing.mode === 'add' ? favFormHtml() : '' });
   }
   const fav = state.cardFocus === 'fav' ? favStore.get(state.favFocusId) : null;
@@ -3162,11 +3434,11 @@ function infoCardHtml() {
   }
   const spot = SPOTS.find((x) => x.id === state.selectedId);
   if (state.cardFocus === 'spot' && spot && state.evaluations[spot.id]) {
-    const on = favStore.hasSpot(spot.id), full = !on && favStore.isFull();
+    const on = favStore.hasSpot(spot.id);
     return cardHtml({ title: spot.name, sub: `${spotArea(spot)}・${SPOT_TYPE_LABEL[spot.type] || ''}`, facts: spotFactsHtml(spot),
                       ev: state.evaluations[spot.id], reading: state.readings[spot.id], closable: true,
                       ref: { lat: spot.lat, lng: spot.lng, excludeId: spot.id, kind: 'spot' },
-                      actions: favBtnHtml(`spot:${spot.id}`, on, full ? FAV_MSG.full : ''), favNote: full ? FAV_MSG.full : '' });
+                      actions: favBtnHtml(`spot:${spot.id}`, on) });
   }
   if (state.userPos && state.userEvaluation) {
     return cardHtml({ title: '目前位置', sub: inBBox(state.userPos.lat, state.userPos.lng) ? '依附近測站與氣象估算' : '不在台北市範圍內',
@@ -3236,7 +3508,7 @@ function focusDistrict(name) {
   const spots = visibleSpots().filter((x) => x.district === name || spotArea(x) === name);
   if (!spots.length) return;
   setSheet(false);
-  const bottom = isNarrow() ? SHEET_COLLAPSED_PX + 40 : 60;
+  const bottom = isNarrow() ? sheetCollapsedPx() + 40 : 60;
   map.fitBounds(L.latLngBounds(spots.map((x) => [x.lat, x.lng])), {
     paddingTopLeft: [60, isNarrow() ? 120 : 60], paddingBottomRight: [60, bottom], maxZoom: CONFIG.SPOT_ZOOM, animate: true,
   });
@@ -3309,7 +3581,8 @@ function renderSearchMarker() {
     searchMarker.setLatLng([place.lat, place.lng]);
     searchMarker.setIcon(icon);
   }
-  searchMarker.bindTooltip(place.name, { direction: 'top', offset: [0, -38] });
+  searchMarker.unbindTooltip();
+  if (!isNarrow()) searchMarker.bindTooltip(place.name, { direction: 'top', offset: [0, -38] });
 }
 
 /**
@@ -3431,7 +3704,7 @@ function setSheet(expanded) {
   const handle = document.getElementById('sheetHandle');
   handle.setAttribute('aria-expanded', String(state.sheetExpanded));
   handle.setAttribute('aria-label', state.sheetExpanded ? '收合詳細資訊' : '展開詳細資訊');
-  updateSheetOffset(state.sheetExpanded ? window.innerHeight * 0.8 : SHEET_COLLAPSED_PX);
+  updateSheetOffset(state.sheetExpanded ? window.innerHeight * 0.8 : sheetCollapsedPx());
 }
 
 /** 握把：點一下切換；上下拖曳改變高度，放開時吸附到收合或展開 */
@@ -3451,7 +3724,7 @@ function initSheet() {
     const dy = startY - e.clientY;
     if (Math.abs(dy) > 6) moved = true;
     if (!moved) return;
-    h = Math.min(Math.max(startH + dy, SHEET_COLLAPSED_PX), max());
+    h = Math.min(Math.max(startH + dy, sheetCollapsedPx()), max());
     sheet.style.height = `${h}px`;
     updateSheetOffset(h);
   });
@@ -3460,7 +3733,7 @@ function initSheet() {
     drag = false;
     sheet.classList.remove('dragging');
     if (!moved) setSheet(!state.sheetExpanded);
-    else setSheet(h > (SHEET_COLLAPSED_PX + max()) / 2);
+    else setSheet(h > (sheetCollapsedPx() + max()) / 2);
   };
   handle.addEventListener('pointerup', end);
   handle.addEventListener('pointercancel', end);
@@ -3481,6 +3754,8 @@ function toggleSettings(open) {
 function bindUI() {
   // 列表點擊、資訊卡關閉鈕、資料模式切換（事件委派；側邊欄與 Sheet 各有一份）
   document.addEventListener('click', (e) => {
+    const mt = e.target.closest('.metric[data-open-layer]');
+    if (mt) { openLayerFromMetric(mt.dataset.openLayer); return; }
     if (e.target.closest('.fav-item')) return; // 最愛列由 initFavorites 處理
     const item = e.target.closest('.spot-item');
     if (item) { selectSpot(Number(item.dataset.id)); return; }
@@ -3490,6 +3765,11 @@ function bindUI() {
     if (e.target.closest('[data-action="clear-cooldown"]')) { clearCooldowns(); state.monitor.testMsg = '已清除冷卻紀錄'; state.monitor.msg = ''; renderMonitor(); return; }
     const modeBtn = e.target.closest('.js-modeseg button[data-mode]');
     if (modeBtn) setDataMode(modeBtn.dataset.mode);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const mt = e.target.closest && e.target.closest('.metric[data-open-layer]');
+    if (mt) { e.preventDefault(); openLayerFromMetric(mt.dataset.openLayer); }
   });
   // 地圖空白處點一下：取消選取
   map.on('click', () => {
@@ -3519,7 +3799,7 @@ function bindUI() {
   });
   // 版面在 768px 斷點切換時，地圖容器尺寸改變，需通知 Leaflet 重算
   const mq = window.matchMedia('(min-width: 768px)');
-  const onChange = () => { map.invalidateSize(); setSheet(false); };
+  const onChange = () => { map.invalidateSize(); setSheet(false); render(); }; // render：依版面重新決定標記是否有提示框
   if (mq.addEventListener) mq.addEventListener('change', onChange); else mq.addListener(onChange);
 }
 
@@ -3990,6 +4270,19 @@ function setLayer(mode) {
   document.querySelectorAll('#layerMenu [data-layer]').forEach((el) => el.setAttribute('aria-checked', String(el.dataset.layer === mode)));
   if (mode === 'rain') { renderRainUi(); refreshRain(); } else { renderRainUi(); paintRain(); }
 }
+/**
+ * 點資訊卡的「PM2.5」「降雨機率」格子：直接開啟對應的熱力圖（降雨的時間滑桿停在「現在」）。
+ * 已經是該圖層時不會關閉（只把降雨滑桿拉回「現在」）；窄螢幕若 Sheet 展開會先收合，才看得到地圖。
+ */
+function openLayerFromMetric(layer) {
+  if (!LAYER_NAMES[layer] || layer === 'off') return;
+  closeMenus();
+  if (isNarrow() && state.sheetExpanded) setSheet(false);
+  if (layer === 'rain') state.rainSlot = 0;
+  if (layerMode === layer) { if (layer === 'rain') { renderRainUi(); paintRain(); } return; }
+  setLayer(layer);
+}
+
 /** 舊介面相容：開 / 關 PM2.5 熱力圖 */
 function setHeatmap(on) { setLayer(on ? 'pm25' : 'off'); }
 
@@ -4072,8 +4365,7 @@ async function ensureFavWeather() {
   const seq = ++favWxSeq;
   let got;
   if (data.wx.mode === 'live') {
-    try { got = (await loadWeatherLive(pts)).byKey; }
-    catch (e) { got = Object.fromEntries(pts.map((p) => [p.key, { rain: null, uvi: null, feels: null, past: null }])); }
+    got = (await fetchPlaceWeather(pts)).byKey; // 先看每小時快取，沒有的才分批查詢
   } else {
     got = buildMockWeather(data.mode === 'live' ? 'normal' : data.mode, pts);
   }
@@ -4095,7 +4387,7 @@ function initHeatControl() {
   // 最愛清單：點一列 → 地圖移到該點位並開啟資訊卡、清單收起（改名仍在資訊卡進行）
   document.getElementById('favMenu').addEventListener('click', (e) => {
     const row = e.target.closest('.fav-item');
-    if (!row) return;
+    if (!row || favClickSuppressed()) return; // 拖曳排序放開手指後的 click 不算「開啟」
     toggleFavMenu(false);
     selectFavorite(row.dataset.fav);
   });
@@ -4239,10 +4531,9 @@ function initMapPicking() {
    - 最愛只存在這台裝置與這個瀏覽器；iPhone 主畫面 App 與 Safari 的 localStorage 是分開的。
    - 資料層 createFavStore 是純函式風格（儲存空間可注入），runTests 用假的儲存空間測試，不會動到真正的最愛。
    ===================================================================== */
-// v2（階段 E）：每個運動模式各有一份最愛清單，上限各 5 個；舊的 v1 在第一次載入時轉換一次（內建點位依其運動歸類、自選地點歸入慢跑），之後刪除舊鍵。
-const FAV = { key: 'safeair.favorites.v2', keyV1: 'safeair.favorites.v1', version: 2, max: 5, nameMax: 20 };
+// v2（階段 E）：每個運動模式各有一份最愛清單（數量不限）；舊的 v1 在第一次載入時轉換一次（內建點位依其運動歸類、自選地點歸入慢跑），之後刪除舊鍵。
+const FAV = { key: 'safeair.favorites.v2', keyV1: 'safeair.favorites.v1', version: 2, nameMax: 20 }; // 最愛數量沒有上限（階段 G 提前完成的調整）
 const FAV_MSG = {
-  full: `這個運動模式的最愛已滿（${FAV.max} 個），請先移除一個`,
   outside: '目前僅支援台北市',
   nameEmpty: '請輸入名稱',
   nameLong: `名稱最多 ${FAV.nameMax} 字`,
@@ -4306,10 +4597,9 @@ function createFavStore(storage) {
     return null;
   };
   const addAll = (list, sport, seen) => {
-    let n = store.all.filter((x) => x.sport === sport).length;
     for (const it of Array.isArray(list) ? list : []) {
       const c = sanitize(it, sport);
-      if (c && !seen.has(c.id) && n < FAV.max) { seen.add(c.id); store.all.push(c); n++; }
+      if (c && !seen.has(c.id)) { seen.add(c.id); store.all.push(c); }
     }
   };
   store.load = () => {
@@ -4324,7 +4614,7 @@ function createFavStore(storage) {
         if (!obj || obj.v !== FAV.version) return store; // 版本不符：忽略（日後在此加入版本轉換）
         for (const k of Object.keys(SPORTS)) addAll(obj[k], k, seen);
       } else if (rawV1) {
-        // v1 → v2（階段 E，一次性）：內建點位依其 sports 歸類（第一項運動），自選地點全部歸入慢跑；每個模式最多 5 個
+        // v1 → v2（階段 E，一次性）：內建點位依其 sports 歸類（第一項運動），自選地點全部歸入慢跑
         const old = JSON.parse(rawV1);
         if (old && old.v === 1 && Array.isArray(old.items)) {
           for (const it of old.items) {
@@ -4339,7 +4629,6 @@ function createFavStore(storage) {
     } catch (e) { store.all = []; } // 內容毀損：當作沒有最愛
     return store;
   };
-  store.isFull = () => store.items.length >= FAV.max;
   store.get = (id) => store.all.find((x) => x.id === id) || null;
   store.hasSpot = (spotId) => store.all.some((x) => x.kind === 'spot' && x.spotId === spotId);
   store.addSpot = (spotId) => {
@@ -4347,14 +4636,12 @@ function createFavStore(storage) {
     if (!sp) return fail('invalid', '找不到這個點位');
     if (store.hasSpot(spotId)) return fail('exists', FAV_MSG.exists);
     const sport = sp.sports.includes(store.sport) ? store.sport : sp.sports[0]; // 內建點位依其 sports 歸屬
-    if (store.all.filter((x) => x.sport === sport).length >= FAV.max) return fail('full', FAV_MSG.full);
     const item = { id: `spot-${spotId}`, kind: 'spot', spotId, sport };
     store.all.push(item);
     return done(item);
   };
   store.addPlace = ({ name, lat, lng, sub }) => {
     if (!pointInPolygon(lat, lng)) return fail('outside', FAV_MSG.outside);
-    if (store.isFull()) return fail('full', FAV_MSG.full);
     const nm = validateFavName(name);
     if (!nm.ok) return fail('name', nm.error);
     // 自選地點屬於「加入當下的運動模式」
@@ -4369,6 +4656,23 @@ function createFavStore(storage) {
     if (!nm.ok) return fail('name', nm.error);
     it.name = nm.name;
     return done(it);
+  };
+  /** 依 ids 重新排列「目前運動模式」的最愛（ids 必須剛好是目前模式全部最愛的 id）；各模式的排序各自獨立、隨儲存保留 */
+  store.reorder = (ids) => {
+    const cur = store.items;
+    if (!Array.isArray(ids) || ids.length !== cur.length || new Set(ids).size !== ids.length || !ids.every((id) => cur.some((x) => x.id === id))) return fail('invalid', '排序資料不符');
+    const byId = new Map(cur.map((x) => [x.id, x]));
+    store.all = store.all.filter((x) => x.sport !== store.sport).concat(ids.map((id) => byId.get(id)));
+    return done(null);
+  };
+  /** 往上（-1）或往下（+1）移動一格（鍵盤排序用） */
+  store.moveBy = (id, delta) => {
+    const ids = store.items.map((x) => x.id), i = ids.indexOf(id);
+    if (i < 0) return fail('missing', '不在我的最愛中');
+    const j = Math.max(0, Math.min(ids.length - 1, i + delta));
+    if (j === i) return { ok: true, item: store.get(id), saved: true, moved: false };
+    ids.splice(i, 1); ids.splice(j, 0, id);
+    return { ...store.reorder(ids), moved: true };
   };
   store.remove = (id) => {
     const i = store.all.findIndex((x) => x.id === id);
@@ -4401,11 +4705,12 @@ function renderFavWarn() {
 }
 
 /** 最愛清單的一列：燈號（色彩＋圖示＋文字）、名稱、與使用者的距離（無定位時不顯示） */
-function favRowHtml(f, pos, role = '') {
+function favRowHtml(f, pos, role = '', grip = false) {
   const info = favInfo(f), meta = STATUS_META[info.status];
   const dist = pos ? `<span class="dist num">${formatKm(haversine(pos.lat, pos.lng, info.lat, info.lng))}</span>` : '';
   const cur = (state.cardFocus === 'spot' && f.kind === 'spot' && state.selectedId === f.spotId) || (state.cardFocus === 'fav' && state.favFocusId === f.id);
-  return `<li${role ? ' role="none"' : ''}><button type="button"${role ? ` role="${role}"` : ''} class="fav-item spot-item-like ${meta.cls}" data-fav="${f.id}" aria-current="${cur}">
+  const handle = grip ? `<span class="fav-grip" role="button" tabindex="0" data-fav-grip="${f.id}" title="拖曳調整順序（或按上下方向鍵）" aria-label="調整順序：${escapeHtml(info.name)}（拖曳，或按上下方向鍵）">${iconSvg('i-grip')}</span>` : '';
+  return `<li${role ? ' role="none"' : ''} data-fav-id="${f.id}">${handle}<button type="button"${role ? ` role="${role}"` : ''} class="fav-item spot-item-like ${meta.cls}" data-fav="${f.id}" aria-current="${cur}">
         <span class="status-dot" title="${meta.label}">${iconSvg(meta.icon)}</span>
         <span class="meta"><span class="name">${iconSvg('i-star')}${escapeHtml(info.name)}</span>
           <span class="sub"><span class="st-label">${meta.label}</span><span class="where">・${escapeHtml(info.sub)}</span></span></span>${dist}</button></li>`;
@@ -4418,12 +4723,13 @@ const FAV_NOTE_TEXT = '最愛只存在這台裝置與這個瀏覽器；iPhone �
  * 都只顯示目前運動模式的最愛；依加入順序。
  */
 function renderFavorites() {
+  if (favDrag) { favRenderPending = true; return; } // 拖曳排序中不重繪（放開後會補一次）
   const items = favStore.items;
   const pos = state.userPos;
   const label = SPORTS[state.sport].label;
-  const head = `<h2 class="sb-section-title">我的最愛・${label} <span class="fav-count-badge num">${items.length}/${FAV.max}</span></h2>`;
+  const head = `<h2 class="sb-section-title">我的最愛・${label} <span class="fav-count-badge num">${items.length}</span></h2>`;
   const body = !items.length ? `<p class="fav-empty">${FAV_EMPTY_TEXT}</p>`
-    : `<ul class="spot-list fav-list">${items.map((f) => favRowHtml(f, pos)).join('')}</ul>`;
+    : `<ul class="spot-list fav-list">${items.map((f) => favRowHtml(f, pos, '', true)).join('')}</ul>`;
   const note = `<p class="fav-note fav-block-note">${FAV_NOTE_TEXT}</p>`
     + (favStore.storageOk ? '' : `<p class="fav-warn">${FAV_MSG.noStorage}</p>`);
   document.querySelectorAll('.js-favs').forEach((el) => { el.innerHTML = head + body + note; });
@@ -4468,7 +4774,7 @@ function renderFavMarkers() {
     m.setIcon(icon);
     m.setZIndexOffset(selected ? 1100 : 500);
     m.unbindTooltip();
-    m.bindTooltip(`${escapeHtml(f.name)}｜${meta.label}`, { direction: 'top', offset: [0, -20] });
+    if (!isNarrow()) m.bindTooltip(`${escapeHtml(f.name)}｜${meta.label}`, { direction: 'top', offset: [0, -20] });
     const el = m.getElement();
     if (el) el.setAttribute('aria-label', `我的最愛：${f.name}，${meta.label}`);
   }
@@ -4520,7 +4826,6 @@ function toggleFavoriteFromCard(target) {
   // temp：搜尋地點 / 地圖選點 → 需要先命名
   const place = state.searchPlace;
   if (!place || !place.inTaipei) { showToast(FAV_MSG.outside); return; }
-  if (favStore.isFull()) { showToast(FAV_MSG.full); return; }
   state.favEditing = { mode: 'add', value: '', error: '' };
   setSheet(true); // 窄螢幕：展開 Sheet，才看得到表單與鍵盤
   renderCards();
@@ -4532,6 +4837,7 @@ function removeFavorite(id) {
   if (!f) return;
   const name = favInfo(f).name;
   const r = favStore.remove(id);
+  favWxCache.delete(`fav-${id}`);
   noteFavSave(r);
   showToast(`已從最愛移除「${name}」`);
   if (state.cardFocus === 'fav' && state.favFocusId === id) { state.cardFocus = null; state.favFocusId = null; state.favEditing = null; }
@@ -4559,7 +4865,10 @@ function submitFavForm() {
   // 轉成最愛：沿用剛查到的氣象（不再多打一次請求），移除暫時圖釘，改以常駐的星形標記顯示
   const key = `fav-${r.item.id}`;
   const haveWx = state.data && state.data.wx.byKey.search;
-  if (haveWx) state.data.wx.byKey[key] = state.data.wx.byKey.search;
+  if (haveWx) {
+    state.data.wx.byKey[key] = state.data.wx.byKey.search;
+    if (state.data.wx.mode === 'live') favWxCache.set(key, { hourKey: currentTaipeiHourKey(), value: state.data.wx.byKey.search });
+  }
   state.searchPlace = null; state.searchReading = null; state.searchEvaluation = null;
   renderSearchMarker();
   state.favEditing = null;
@@ -4575,11 +4884,143 @@ function submitFavForm() {
   }
 }
 
+/* =====================================================================
+   最愛清單拖曳排序
+   - 電腦版側邊欄：拖曳列左側的握把（滑鼠／觸控／筆皆可，立即開始）；握把可聚焦，按上下方向鍵移動一格。
+   - 手機版清單：長按某一列約 0.4 秒（CONFIG.FAV_SORT.holdMs）才進入拖曳，之後上下拖動調整順序；
+     短按仍是開啟資訊卡；手指先移動超過 10 px 視為捲動清單（取消長按），不會誤觸拖曳。
+   - 結果存入 localStorage（favStore.reorder）；各運動模式的排序各自獨立。
+   ===================================================================== */
+let favDrag = null;              // 拖曳中的狀態；null＝沒有在拖曳
+let favRenderPending = false;    // 拖曳期間被擋下的重繪（放開後補做）
+let favSortSuppressUntil = 0;    // 拖曳放開後短時間內忽略 click（避免放開手指又開啟資訊卡）
+const favClickSuppressed = () => Date.now() < favSortSuppressUntil;
+
+/** 拖曳列的目標位置（純函式）：mids 為「其他列」由上到下的中心 y，y 為被拖列的中心 y → 它應排在第幾個（0 起算） */
+function sortInsertIndex(mids, y) {
+  let n = 0;
+  for (const m of mids) if (m < y) n++;
+  return n;
+}
+const favListIds = (list) => [...list.children].map((li) => li.dataset.favId);
+
+function favDragStart(li, clientY) {
+  const list = li.parentElement;
+  favDrag = { li, list, scroller: li.closest('.fav-menu, .sb-scroll'), grab: clientY - li.getBoundingClientRect().top, y: clientY, before: favListIds(list), raf: 0 };
+  li.classList.add('is-dragging');
+  list.classList.add('is-sorting');
+  document.body.classList.add('fav-sorting');
+  if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) { /* 略過 */ } }
+  favDragLoop();
+}
+/** 依指標位置重排 DOM（被拖列跟著手指，其他列讓位） */
+function favDragMove(clientY) {
+  const d = favDrag;
+  if (!d) return;
+  d.y = clientY;
+  d.li.style.transform = '';
+  const others = [...d.list.children].filter((x) => x !== d.li);
+  const center = clientY - d.grab + d.li.offsetHeight / 2;
+  const idx = sortInsertIndex(others.map((o) => { const r = o.getBoundingClientRect(); return r.top + r.height / 2; }), center);
+  const ref = others[idx] || null;
+  if (d.li.nextElementSibling !== ref) d.list.insertBefore(d.li, ref);
+  const nat = d.li.getBoundingClientRect().top;
+  d.li.style.transform = `translateY(${clientY - d.grab - nat}px)`;
+}
+/** 拖到清單邊緣時自動捲動 */
+function favDragLoop() {
+  const d = favDrag;
+  if (!d) return;
+  if (d.scroller) {
+    const r = d.scroller.getBoundingClientRect(), edge = 36;
+    let dy = 0;
+    if (d.y < r.top + edge) dy = -Math.ceil((r.top + edge - d.y) / 4);
+    else if (d.y > r.bottom - edge) dy = Math.ceil((d.y - (r.bottom - edge)) / 4);
+    if (dy) { const before = d.scroller.scrollTop; d.scroller.scrollTop += dy; if (d.scroller.scrollTop !== before) favDragMove(d.y); }
+  }
+  d.raf = requestAnimationFrame(favDragLoop);
+}
+function favDragEnd(commit = true) {
+  const d = favDrag;
+  if (!d) return;
+  favDrag = null;
+  cancelAnimationFrame(d.raf);
+  d.li.classList.remove('is-dragging');
+  d.li.style.transform = '';
+  d.list.classList.remove('is-sorting');
+  document.body.classList.remove('fav-sorting');
+  favSortSuppressUntil = Date.now() + 500;
+  const ids = favListIds(d.list);
+  if (commit && ids.join() !== d.before.join()) noteFavSave(favStore.reorder(ids));
+  favRenderPending = false;
+  render(); // 依儲存的順序重繪（側邊欄與手機清單都更新）
+}
+
+function initFavSort() {
+  // 電腦版：握把（立即開始拖曳）
+  let gripPointer = null;
+  document.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest && e.target.closest('.fav-grip');
+    if (!g || (e.pointerType === 'mouse' && e.button !== 0) || favDrag) return;
+    e.preventDefault();
+    gripPointer = e.pointerId;
+    try { g.setPointerCapture(e.pointerId); } catch (err) { /* 略過 */ }
+    favDragStart(g.closest('li'), e.clientY);
+  });
+  document.addEventListener('pointermove', (e) => { if (favDrag && e.pointerId === gripPointer) { e.preventDefault(); favDragMove(e.clientY); } });
+  const gripEnd = (commit) => (e) => { if (favDrag && e.pointerId === gripPointer) { gripPointer = null; favDragEnd(commit); } };
+  document.addEventListener('pointerup', gripEnd(true));
+  document.addEventListener('pointercancel', gripEnd(false));
+  // 鍵盤：握把聚焦後按上下方向鍵移動一格
+  document.addEventListener('keydown', (e) => {
+    const g = e.target.closest && e.target.closest('.fav-grip');
+    if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const id = g.dataset.favGrip, r = favStore.moveBy(id, e.key === 'ArrowUp' ? -1 : 1);
+    if (r.ok && r.moved) {
+      noteFavSave(r);
+      render();
+      const again = document.querySelector(`.fav-grip[data-fav-grip="${id}"]`);
+      if (again) again.focus();
+    }
+  });
+  // 手機版清單：長按列才進入拖曳
+  const menu = document.getElementById('favMenu');
+  let touch = null; // { id, li }
+  const lp = createLongPressDetector({ ...CONFIG.FAV_SORT, onTrigger: (x, y) => { if (touch && !favDrag) favDragStart(touch.li, y); } });
+  const find = (e) => (touch ? [...e.touches, ...e.changedTouches].find((t) => t.identifier === touch.id) : null);
+  menu.addEventListener('touchstart', (e) => {
+    if (favDrag) return;
+    const li = e.target.closest('li[data-fav-id]');
+    if (!li || e.touches.length !== 1) { lp.cancel(); touch = null; return; }
+    const t = e.touches[0];
+    touch = { id: t.identifier, li };
+    lp.down(t.identifier, t.clientX, t.clientY);
+  }, { passive: true });
+  menu.addEventListener('touchmove', (e) => {
+    const t = find(e);
+    if (!t) return;
+    if (favDrag) { e.preventDefault(); favDragMove(t.clientY); return; } // 拖曳中：不讓清單捲動
+    lp.move(t.identifier, t.clientX, t.clientY);                           // 長按前移動超過 10 px → 取消（一般捲動）
+  }, { passive: false });
+  const end = (commit) => (e) => {
+    const t = find(e);
+    if (!t) return;
+    lp.up(t.identifier);
+    touch = null;
+    if (favDrag) favDragEnd(commit);
+  };
+  menu.addEventListener('touchend', end(true));
+  menu.addEventListener('touchcancel', end(false));
+  menu.addEventListener('contextmenu', (e) => { if (favDrag || touch) e.preventDefault(); });
+}
+
 /** 綁定最愛相關事件（事件委派） */
 function initFavorites() {
+  initFavSort();
   document.addEventListener('click', (e) => {
     const row = e.target.closest('.fav-item');
-    if (row) { selectFavorite(row.dataset.fav); return; }
+    if (row) { if (!favClickSuppressed()) selectFavorite(row.dataset.fav); return; }
     const star = e.target.closest('[data-action="toggle-fav"]');
     if (star) { toggleFavoriteFromCard(star.dataset.favTarget); return; }
     if (e.target.closest('[data-action="fav-cancel"]')) { state.favEditing = null; renderCards(); return; }
@@ -4857,7 +5298,7 @@ window.SafeAir = {
   SPOTS, SPORTS, setSport, visibleSpots, sportText, spotArea, loadSport, SPORT_KEY, buildMockWeather, CONFIG, PM25_SOURCES, state, getFavStore: () => favStore, createFavStore, validateFavName, haversine, selectSpot,
   idwEstimate, moenvAdapter, lassAdapter, cleanStations, refreshData, setDataMode, currentTaipeiHourKey,
   classifyIndicator, evaluate, adviceFor, runTests, contrastRatio,
-  parseWeather, splitWeatherPoints, loadWeatherCombined, weatherPoints, setLayer, getLayer: () => layerMode, getRain: () => state.rain, parseRain, rainStateFrom, buildMockRain, rainInterp, rainLevel, rainAreaShare, RAIN_COLORS, pointInPolygon, TAIPEI_OUTLINE, districtOf, buildPickPlace, pickAt, createLongPressDetector, setMonitoring, testNotification, monitorCheck, cooldownRemainingMin, clearCooldowns, shouldNotifyTransition, describeCause, recommendSpots, selectSearchPlace, geocode, clearSelection, setHeatmap, getHeatStats: () => heatField && heatField.stats, getHeatField: () => heatField, heatValueAt, heatPixelAt, buildHeatField,
+  sortInsertIndex, planPlaceWeather, openLayerFromMetric, fetchPlaceWeather, favWxCache, FAV_WX_BATCH, parseWeather, splitWeatherPoints, loadWeatherCombined, weatherPoints, setLayer, getLayer: () => layerMode, getRain: () => state.rain, parseRain, rainStateFrom, buildMockRain, rainInterp, rainLevel, rainAreaShare, RAIN_COLORS, pointInPolygon, TAIPEI_OUTLINE, districtOf, buildPickPlace, pickAt, createLongPressDetector, setMonitoring, testNotification, monitorCheck, cooldownRemainingMin, clearCooldowns, shouldNotifyTransition, describeCause, recommendSpots, selectSearchPlace, geocode, clearSelection, setHeatmap, getHeatStats: () => heatField && heatField.stats, getHeatField: () => heatField, heatValueAt, heatPixelAt, buildHeatField,
 };
 
 bootstrap();
