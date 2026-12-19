@@ -2591,7 +2591,7 @@ function runTests() {
         const g0 = side()[0].querySelector('.fav-grip');
         g0.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
         t('排序介面：握把按下方向鍵 → 往下移一格並重繪', order(), 'spot-2,spot-1,spot-3,spot-4');
-        t('排序介面：移動後焦點留在同一個項目的握把', document.activeElement && document.activeElement.dataset.favGrip, 'spot-1');
+        if (side()[0].getBoundingClientRect().height > 0) t('排序介面：移動後焦點留在同一個項目的握把', document.activeElement && document.activeElement.dataset.favGrip, 'spot-1'); // 窄螢幕視窗下側邊欄隱藏，無法聚焦
         t('排序介面：手機清單同步更新順序', menuRows().map((li) => li.dataset.favId).join(), 'spot-2,spot-1,spot-3,spot-4');
         t('排序介面：順序已存入儲存空間', JSON.parse(m2[FAV.key]).running.map((x) => `spot-${x.spotId}`).join(), 'spot-2,spot-1,spot-3,spot-4');
         // 指標拖曳（電腦版側邊欄可見時才測；窄螢幕視窗下側邊欄是隱藏的）
