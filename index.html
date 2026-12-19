@@ -873,7 +873,7 @@ const CONFIG = {
   IDW: { power: 2, snapM: 50, heatBlankM: 8000, nearLabelM: 5000 },
   // IDW 採用的測站範圍：台北範圍框向外約 10 km（納入基隆、淡水、林口、樹林等站，改善市界邊緣的估算）
   STATION_BBOX: { minLng: 121.35, maxLng: 121.77, minLat: 24.87, maxLat: 25.30 },
-  MASK: { color: '#374151', opacity: 0.35 }, // 市界外遮罩（未開熱力圖時）：深灰約 35% 不透明
+  MASK: { color: '#374151', opacity: 0.20 }, // 市界外遮罩（未開熱力圖時）：深灰 20% 不透明（原 35% 太暗）
   HEAT: { cellM: 75, opacity: 0.35, hatchOpacity: 0.8 }, // 熱力圖：75 m 細格、色塊透明度 0.35、斜線透明度 0.8
   // 降雨機率圖層：資料由 GitHub Actions 預先向 Open-Meteo 查詢網格點並存成 data/rain.json（瀏覽器不自行查詢，避免 429）。
   // grid 與 tools/fetch_rain.py 共用（腳本會從這裡讀取，請勿改成多行）；Mock 情境也用同一組網格。
