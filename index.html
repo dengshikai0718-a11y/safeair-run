@@ -329,7 +329,6 @@ button { font: inherit; color: inherit; }
 .heat-legend ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .heat-legend li { display: flex; align-items: center; gap: 8px; }
 .heat-legend .sw { width: 20px; height: 14px; border-radius: 3px; border: 1px solid var(--line); flex: none; }
-.heat-legend .sw.blank { background: repeating-linear-gradient(45deg, #fff 0 5px, #CBD5E1 5px 6px); }
 .heat-legend .note { margin: 8px 0 0; font-size: 12px; color: var(--text-2); line-height: 1.5; }
 /* 資訊卡：點位特色、遮雨與備註 */
 .card-facts { margin: 10px 0 0; }
@@ -874,6 +873,7 @@ const CONFIG = {
   IDW: { power: 2, snapM: 50, heatBlankM: 8000, nearLabelM: 5000 },
   // IDW 採用的測站範圍：台北範圍框向外約 10 km（納入基隆、淡水、林口、樹林等站，改善市界邊緣的估算）
   STATION_BBOX: { minLng: 121.35, maxLng: 121.77, minLat: 24.87, maxLat: 25.30 },
+  MASK: { color: '#374151', opacity: 0.35 }, // 市界外遮罩（未開熱力圖時）：深灰約 35% 不透明
   HEAT: { cellM: 75, opacity: 0.35, hatchOpacity: 0.8 }, // 熱力圖：75 m 細格、色塊透明度 0.35、斜線透明度 0.8
   // 降雨機率圖層：資料由 GitHub Actions 預先向 Open-Meteo 查詢網格點並存成 data/rain.json（瀏覽器不自行查詢，避免 429）。
   // grid 與 tools/fetch_rain.py 共用（腳本會從這裡讀取，請勿改成多行）；Mock 情境也用同一組網格。
@@ -2854,6 +2854,8 @@ function runTests() {
         setLayer('pm25'); selectSpot(1, { pan: false });
         t('格子：重新產生資訊卡時，圖層已開啟的格子一開始就是強調色', on('PM2.5') && off('降雨機率'), true);
         t('熱力圖圖層用圖層選單關閉時，格子同步恢復', (() => { setLayer('off'); return off('PM2.5') && off('降雨機率'); })(), true);
+        t('市界外遮罩：熱力圖關閉時存在、開啟 PM2.5 或降雨時隱藏、關閉後恢復', (() => { const m = outsideMask; const r = []; setLayer('off'); r.push(map.hasLayer(m)); setLayer('pm25'); r.push(map.hasLayer(m)); setLayer('rain'); r.push(map.hasLayer(m)); setLayer('off'); r.push(map.hasLayer(m)); return r.join(); })(), 'true,false,false,true');
+        t('市界外遮罩：不攔截點擊、層級在地名之上、標記之下，市界內挖洞（市內點不在遮罩內）', (() => { const pn = map.getPane('outsideMask'); const z = +pn.style.zIndex; return `${pn.style.pointerEvents}|${z > +map.getPane('labels').style.zIndex && z < +getComputedStyle(map.getPane('markerPane')).zIndex ? 'order-ok' : 'order-bad'}|${outsideMask.options.interactive}|${outsideMask.getLatLngs().length}`; })(), 'none|order-ok|false|2');
         // 其他資訊卡（目前位置之外的地點、籃球有遮雨棚）也適用
         setLayer('off');
         const kp = state.sport; setSport('basketball'); selectSpot(22, { pan: false });
@@ -3408,6 +3410,17 @@ function initMap() {
 
   map.on('zoomend', updateLabelLayer);
   updateLabelLayer();
+
+  // 市界外遮罩：未開熱力圖時蓋在市界外（地名之上、標記之下），不攔截任何操作
+  map.createPane('outsideMask');
+  map.getPane('outsideMask').style.zIndex = 460;
+  map.getPane('outsideMask').style.pointerEvents = 'none';
+  const world = [[-85, -540], [-85, 540], [85, 540], [85, -540]];
+  outsideMask = L.polygon([world, TAIPEI_OUTLINE], {
+    pane: 'outsideMask', renderer: L.svg({ pane: 'outsideMask', padding: 1 }), interactive: false,
+    stroke: false, fill: true, fillColor: CONFIG.MASK.color, fillOpacity: CONFIG.MASK.opacity, fillRule: 'evenodd',
+  });
+  syncOutsideMask();
 }
 
 /** 縮放 ≥ 14 時顯示標籤圖層，否則移除 */
@@ -4372,6 +4385,14 @@ const HEAT_LEGEND = [
   { level: 'yellow', text: 'PM2.5 中（12.5–30.4）' },
   { level: 'red',    text: 'PM2.5 高（≥ 30.5）' },
 ];
+let outsideMask = null; // 市界外遮罩（L.polygon，外框為全世界、挖掉 TAIPEI_OUTLINE）
+/** 熱力圖／降雨圖層關閉（layerMode 'off'）時顯示遮罩，開啟任一圖層時隱藏 */
+function syncOutsideMask() {
+  if (!outsideMask || !map) return;
+  const want = layerMode === 'off';
+  if (want && !map.hasLayer(outsideMask)) outsideMask.addTo(map);
+  if (!want && map.hasLayer(outsideMask)) map.removeLayer(outsideMask);
+}
 let heatGroup = null;   // L.layerGroup：色塊圖層 + 無資料斜線圖層（一起開關）
 let heatImg = null;     // 色塊 imageOverlay
 let hatchImg = null;    // 無資料斜線 imageOverlay
@@ -4735,10 +4756,9 @@ function renderLegend() {
   if (layerMode === 'pm25') {
     const sw = (lv) => `rgba(${HEAT_COLORS[lv].join(',')},${op})`; // 與疊在地圖上的實際顯示色一致
     full = '<h3>PM2.5 推估（μg/m³）</h3><ul>' + HEAT_LEGEND.map((l) => `<li><span class="sw" style="background:${sw(l.level)}"></span>${l.text}</li>`).join('') +
-      `<li><span class="sw blank"></span>無資料（${CONFIG.IDW.heatBlankM / 1000} km 內無測站）</li></ul>` +
+      '</ul>' +
       '<p class="note">依測站以反距離加權（IDW）估算，僅反映 PM2.5；各跑點是否適合出發，請看跑點燈號。</p>';
-    compact = 'PM2.5 ' + HEAT_LEGEND.map((l, i) => `<span class="i"><span class="sw" style="background:${sw(l.level)}"></span>${['低', '中', '高'][i]}</span>`).join('') +
-      '<span class="i"><span class="sw blank"></span>無資料</span>';
+    compact = 'PM2.5 ' + HEAT_LEGEND.map((l, i) => `<span class="i"><span class="sw" style="background:${sw(l.level)}"></span>${['低', '中', '高'][i]}</span>`).join('');
     label = 'PM2.5 圖例';
   } else {
     const sw = (lv) => `rgba(${RAIN_COLORS[lv].join(',')},${op})`;
@@ -4776,6 +4796,7 @@ function renderRainUi() { renderLegend(); renderRainBar(); }
 function setLayer(mode) {
   if (!LAYER_NAMES[mode]) return;
   layerMode = mode;
+  syncOutsideMask();
   if (heatGroup) {
     if (mode === 'pm25' && !map.hasLayer(heatGroup)) heatGroup.addTo(map);
     if (mode !== 'pm25' && map.hasLayer(heatGroup)) map.removeLayer(heatGroup);
@@ -5866,7 +5887,7 @@ window.SafeAir = {
   SPOTS, SPORTS, setSport, visibleSpots, sportText, spotArea, loadSport, SPORT_KEY, buildMockWeather, CONFIG, PM25_SOURCES, state, getFavStore: () => favStore, createFavStore, validateFavName, haversine, selectSpot,
   idwEstimate, moenvAdapter, lassAdapter, cleanStations, refreshData, setDataMode, currentTaipeiHourKey,
   classifyIndicator, evaluate, adviceFor, runTests, contrastRatio,
-  showToast, flushToast, overlaysOpen, resetSheetScroll, sortInsertIndex, planPlaceWeather, openLayerFromMetric, fetchPlaceWeather, favWxCache, FAV_WX_BATCH, parseWeather, splitWeatherPoints, loadWeatherCombined, weatherPoints, setLayer, getLayer: () => layerMode, getRain: () => state.rain, parseRain, rainStateFrom, buildMockRain, rainInterp, rainLevel, rainAreaShare, RAIN_COLORS, pointInPolygon, TAIPEI_OUTLINE, districtOf, buildPickPlace, pickAt, createLongPressDetector, setMonitoring, testNotification, monitorCheck, notifyAssess, notifyBody, monitorTarget, scheduleMonitor, monitorTick, NOTIFY_TITLE, recommendSpots, selectSearchPlace, geocode, clearSelection, setHeatmap, getHeatStats: () => heatField && heatField.stats, getHeatField: () => heatField, heatValueAt, heatPixelAt, buildHeatField,
+  getOutsideMask: () => outsideMask, showToast, flushToast, overlaysOpen, resetSheetScroll, sortInsertIndex, planPlaceWeather, openLayerFromMetric, fetchPlaceWeather, favWxCache, FAV_WX_BATCH, parseWeather, splitWeatherPoints, loadWeatherCombined, weatherPoints, setLayer, getLayer: () => layerMode, getRain: () => state.rain, parseRain, rainStateFrom, buildMockRain, rainInterp, rainLevel, rainAreaShare, RAIN_COLORS, pointInPolygon, TAIPEI_OUTLINE, districtOf, buildPickPlace, pickAt, createLongPressDetector, setMonitoring, testNotification, monitorCheck, notifyAssess, notifyBody, monitorTarget, scheduleMonitor, monitorTick, NOTIFY_TITLE, recommendSpots, selectSearchPlace, geocode, clearSelection, setHeatmap, getHeatStats: () => heatField && heatField.stats, getHeatField: () => heatField, heatValueAt, heatPixelAt, buildHeatField,
 };
 
 bootstrap();
