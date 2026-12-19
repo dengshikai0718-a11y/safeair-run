@@ -95,14 +95,40 @@ button { font: inherit; color: inherit; }
 /* =====================================================================
    §S3 元件：側邊欄、跑點列表、狀態標籤
    ===================================================================== */
-.sb-header { padding: 16px 20px 12px; border-bottom: 1px solid var(--line); }
+.sb-header { padding: 6px 12px 6px 20px; min-height: 57px; box-sizing: border-box; border-bottom: 1px solid var(--line);
+             display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sb-gear { width: var(--touch); height: var(--touch); flex: none; border: 0; border-radius: 50%; background: transparent; color: var(--text);
+           display: grid; place-items: center; cursor: pointer; }
+.sb-gear:hover { background: var(--hover); }
+.sb-gear[aria-expanded="true"] { background: var(--text); color: #fff; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 17px; }
 .brand-mark { width: 28px; height: 28px; border-radius: 8px; background: var(--green);
               display: grid; place-items: center; color: #fff; }
 .brand-mark .icon { width: 18px; height: 18px; }
 .sb-section-title { margin: 0; padding: 14px 20px 6px; font-size: 13px; font-weight: 600;
                     color: var(--text-2); letter-spacing: .02em; }
-.sb-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+/* 側邊欄：搜尋（固定）→ 資訊卡＋我的最愛（固定，不隨列表捲動）→ 跑點列表（只有它捲動）。
+   資訊卡與最愛太高時（例如資訊卡含 3 個替代跑點推薦＋最愛），列表至少保留 140px，固定區超出的部分在固定區內捲動。 */
+.sb-fixed { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.sb-list { flex: 1 1 140px; min-height: 140px; overflow-y: auto; overscroll-behavior: contain; }
+.favs { display: flex; flex-direction: column; }
+.favs .fav-list { max-height: 236px; overflow-y: auto; overscroll-behavior: contain; margin: 0; } /* 約 4 列，更多時在區塊內捲動 */
+.favs .sb-section-title, .favs .fav-note, .favs .fav-empty, .favs .fav-warn { flex: none; }
+/* 電腦版側邊欄的緊湊排版：讓資訊卡與最愛（約 4 列以內）不用捲動就看得到 */
+@media (min-width: 768px) {
+  #sidebar .card { margin: 4px 12px 6px; padding: 12px; }
+  #sidebar .card-foot { display: none; } /* 更新時間與資料來源狀態在設定選單 */
+  #sidebar .card-advice { margin-top: 6px; }
+  #sidebar .metrics { margin-top: 10px; gap: 6px; }
+  #sidebar .metric { padding: 7px 12px; }
+  #sidebar .rec { margin-top: 8px; padding-top: 8px; }
+  #sidebar .rec .spot-item, #sidebar .favs .fav-item { min-height: 46px; padding-top: 3px; padding-bottom: 3px; }
+  #sidebar .chip { margin-top: 6px; }
+  #sidebar .rec-title { margin-bottom: 2px; }
+  #sidebar .favs .sb-section-title { padding: 8px 20px 4px; }
+  #sidebar .favs .spot-list { padding-bottom: 4px; }
+  #sidebar .favs .fav-block-note { margin: 2px 20px 6px; }
+}
 
 .spot-list { list-style: none; margin: 0; padding: 0 8px 16px; }
 .spot-item, .fav-item {
@@ -147,7 +173,11 @@ button { font: inherit; color: inherit; }
                 background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 10px; }
 #settingsMenu[hidden] { display: none; }
 #settingsMenu .sb-status { padding: 0; }
-@media (min-width: 768px) { #mobileTop { display: none; } }
+@media (min-width: 768px) {
+  #mobileTop { display: none; }
+  /* 電腦版：設定選單從側邊欄頂部的齒輪往下展開，浮在側邊欄上方（與手機版同一份內容） */
+  #settingsMenu { position: fixed; left: 16px; right: auto; top: 60px; width: 348px; max-height: calc(100vh - 76px); z-index: 1300; }
+}
 
 /* =====================================================================
    §S5 地圖：跑點標記、使用者位置、控制按鈕
@@ -204,7 +234,6 @@ button { font: inherit; color: inherit; }
 /* =====================================================================
    §S5-2 側邊欄底部：資料狀態與資料模式切換
    ===================================================================== */
-.sb-footer { border-top: 1px solid var(--line); padding: 12px 20px 16px; display: grid; gap: 10px; }
 .sb-status { display: flex; align-items: center; justify-content: space-between; gap: 8px;
              font-size: 13px; color: var(--text-2); }
 .field-label { font-size: 13px; font-weight: 600; color: var(--text-2); }
@@ -284,13 +313,12 @@ button { font: inherit; color: inherit; }
 
 /* 降雨時間滑桿：寬螢幕在地圖下方中央；窄螢幕在 Bottom Sheet 上方 */
 .rain-bar { position: absolute; z-index: 1000; left: 50%; transform: translateX(-50%); bottom: calc(var(--sheet-offset) + 66px); width: min(460px, calc(100% - 200px));
-            padding: 10px 14px 8px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); font-size: 13px; }
+            height: 52px; box-sizing: border-box; padding: 0 14px; display: flex; align-items: center; gap: 12px;
+            background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); font-size: 13px; }
 .rain-bar[hidden] { display: none; }
-.rain-bar .rb-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.rain-bar .rb-label { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.rain-bar input[type="range"] { width: 100%; height: var(--touch); margin: 0; accent-color: #2563EB; cursor: pointer; }
-.rain-bar .rb-ticks { display: flex; justify-content: space-between; margin-top: -8px; font-size: 11px; color: var(--text-2); }
-.rain-bar .rb-note { margin: 6px 0 0; font-size: 12px; color: var(--text-2); line-height: 1.4; }
+/* 精簡的一行（約 52px）：左側「+3 小時｜14:00」標籤、右側滑桿 */
+.rain-bar .rb-label { flex: none; min-width: 7.2em; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rain-bar input[type="range"] { flex: 1; min-width: 0; height: var(--touch); margin: 0; accent-color: #2563EB; cursor: pointer; }
 .rain-bar .rb-msg { margin: 0; font-size: 14px; font-weight: 600; }
 .heat-legend {
   width: 232px; padding: 12px 14px; background: var(--surface); border-radius: var(--radius);
@@ -396,6 +424,7 @@ button { font: inherit; color: inherit; }
 .card-foot { margin: 10px 0 0; font-size: 12px; color: var(--text-2); }
 .card-hint { color: var(--text-2); font-size: 14px; line-height: 1.6; }
 .card-hint .icon { vertical-align: -4px; margin-right: 4px; }
+.hint-strong { color: var(--text); font-weight: 600; }
 
 /* 搜尋位置標記與「搜尋地點」列 */
 .search-marker { background: none; border: 0; filter: drop-shadow(0 3px 4px rgba(15, 23, 42, .4)); }
@@ -449,6 +478,8 @@ button { font: inherit; color: inherit; }
   /* 展開時隱藏左下ⓘ＋版權行、右下定位鈕（Sheet 高時會與上方控制項重疊）；版權改由 Sheet 底部的常駐一行顯示 */
   /* visibility:hidden（不是只有 opacity／pointer-events:none——Leaflet 的控制項自己設了 pointer-events:auto，隱形的按鈕仍會攔截點擊，擋住上方的最愛／圖層鈕） */
   body.sheet-open .leaflet-bottom.leaflet-right, body.sheet-open .leaflet-bottom.leaflet-left { visibility: hidden; }
+  /* 圖例列（層級比 Sheet 高）在矮螢幕（例如 360×640）Sheet 展開時會蓋住握把、讓人點不到握把收合：Sheet 展開時隱藏圖例 */
+  body.sheet-open .heat-legend { visibility: hidden; }
   .sheet-credit { display: none; }
   #sheet.expanded .sheet-credit { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: sticky; bottom: 0; padding: 8px 16px;
                                   background: var(--surface); border-top: 1px solid var(--line); font: 12px/1.35 var(--font); color: var(--text); }
@@ -565,13 +596,22 @@ body.fav-sorting { -webkit-user-select: none; user-select: none; cursor: grabbin
 /* =====================================================================
    §S6 小提示（Toast）
    ===================================================================== */
+/* 一次性提示的位置（階段 G 第一輪）：
+   - 地圖底部中央（電腦版）／Bottom Sheet 收合時的正上方（手機版）：在「ⓘ＋版權行／定位鈕」那一列的上方（那一列貼著 Sheet 上緣，
+     CARTO 條款要求版權行不能被遮住，所以 toast 放在它的上方）；降雨時間滑桿顯示時再放在滑桿的上方。
+   - 手機版 Sheet 展開時貼在 Sheet 內部底部（常駐版權行的上方），不會往上撞到搜尋欄。
+   - 有選單開著時先排隊（見 showToast），不會蓋住最愛清單或其他選單。 */
 #toast {
-  position: absolute; z-index: 1100; left: 50%; bottom: calc(var(--sheet-offset) + 72px);
+  position: absolute; z-index: 1100; left: 50%; bottom: calc(var(--sheet-offset) + 66px);
   transform: translate(-50%, 8px); max-width: calc(100% - 32px);
   padding: 10px 16px; border-radius: 10px; background: var(--text); color: #fff; font-size: 14px;
   opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .2s ease;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+body.has-rain-bar #toast { bottom: calc(var(--sheet-offset) + 66px + 52px + 8px); } /* 滑桿（52px）上方 */
+@media (max-width: 767.98px) {
+  body.sheet-open #toast, body.sheet-open.has-rain-bar #toast { bottom: calc(env(safe-area-inset-bottom) + 76px); } /* Sheet 展開：貼在 Sheet 內部底部、版權行上方 */
+}
 </style>
 </head>
 <body>
@@ -602,6 +642,10 @@ body.fav-sorting { -webkit-user-select: none; user-select: none; cursor: grabbin
   <aside id="sidebar" aria-label="跑點資訊">
     <div class="sb-header">
       <div class="brand"><span class="brand-mark"><svg class="icon"><use href="#i-run"/></svg></span>SafeAir Run</div>
+      <!-- 設定（齒輪）：背景監測、資料模式、資料來源與授權都收進設定選單（與手機版同一份） -->
+      <button type="button" id="sbSettingsBtn" class="sb-gear" aria-label="設定" title="設定" aria-expanded="false" aria-controls="settingsMenu">
+        <svg class="icon"><use href="#i-settings"/></svg>
+      </button>
     </div>
     <!-- 搜尋欄（只搜尋內建跑點與行政區） -->
     <div class="sb-search">
@@ -614,24 +658,16 @@ body.fav-sorting { -webkit-user-select: none; user-select: none; cursor: grabbin
         <ul class="search-list" id="searchList-sidebar" role="listbox" hidden></ul>
       </div>
     </div>
-    <div class="sb-scroll">
+    <!-- 資訊卡與我的最愛固定在上方（不隨列表捲動；最愛最多約 4 列，更多時在區塊內捲動）；只有跑點列表捲動 -->
+    <div class="sb-fixed">
       <!-- 資訊卡：選取跑點時顯示該跑點；未選取時顯示「目前位置」環境狀態 -->
       <div class="js-card" aria-live="polite"></div>
       <!-- 我的最愛：位於資訊卡下方、跑點列表上方 -->
       <section class="favs js-favs" aria-label="我的最愛"></section>
+    </div>
+    <div class="sb-list">
       <h2 class="sb-section-title js-list-title">跑點列表</h2>
       <ul class="spot-list js-spotlist"></ul>
-    </div>
-    <!-- 側邊欄底部：資料更新時間、資料來源狀態、資料模式切換 -->
-    <div class="sb-footer">
-      <div class="sb-status">
-        <span>資料更新 <time class="num js-updated">—</time></span>
-        <div class="src-wrap" data-src="sidebar"></div>
-      </div>
-      <div class="js-monitor mon"></div>
-      <div class="field-label" id="modeLabel">資料模式</div>
-      <div class="seg js-modeseg" role="group" aria-labelledby="modeLabel"></div>
-      <details class="credits js-credits"><summary>資料來源與授權</summary></details>
     </div>
   </aside>
 
@@ -1097,7 +1133,19 @@ let toastLockUntil = 0, toastLockTimer = null, toastPending = null;
  * 顯示小提示。important 的提示（例如「最愛無法保存」）在顯示期間不會被其他提示蓋掉；
  * 期間內的其他提示只保留最新一則，等重要提示結束後再顯示。
  */
+/** 目前有沒有選單／下拉開著（最愛清單、運動模式、圖層、ⓘ、搜尋下拉、設定選單）：有的話提示先排隊，不蓋住它們 */
+function overlaysOpen() {
+  const open = (id) => { const e = document.getElementById(id); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; };
+  return ['layerMenu', 'sportMenu', 'favMenu', 'attrPanel', 'settingsMenu', 'searchList-sidebar', 'searchList-mobile'].some(open);
+}
+let toastQueued = null, toastQueueTimer = null;
 function showToast(msg, ms = 3500, important = false) {
+  if (overlaysOpen()) { // 排隊：選單關閉後（最多等 15 秒）才顯示；只保留最新一則
+    toastQueued = { msg, ms, important, until: (toastQueued && toastQueued.until) || Date.now() + 15000 };
+    clearTimeout(toastQueueTimer);
+    toastQueueTimer = setTimeout(flushToast, 400);
+    return;
+  }
   if (!important && Date.now() < toastLockUntil) { toastPending = { msg, ms }; return; }
   const el = document.getElementById('toast');
   el.textContent = msg;
@@ -1112,6 +1160,18 @@ function showToast(msg, ms = 3500, important = false) {
       if (toastPending) { const q = toastPending; toastPending = null; showToast(q.msg, q.ms); }
     }, ms);
   }
+}
+
+function flushToast() {
+  const q = toastQueued;
+  if (!q) return;
+  if (overlaysOpen()) {
+    if (Date.now() > q.until) { toastQueued = null; return; } // 等太久就放棄（提示已過時）
+    toastQueueTimer = setTimeout(flushToast, 400);
+    return;
+  }
+  toastQueued = null;
+  showToast(q.msg, q.ms, q.important);
 }
 
 /* =====================================================================
@@ -2102,7 +2162,8 @@ function runTests() {
         t('滑桿：降雨圖層出現', q('#rainBar').hidden, false);
         t('滑桿：範圍 0 到 +12（13 個時段）', q('#rainSlider').min + '-' + q('#rainSlider').max, '0-12');
         t('滑桿：現在的文字', /^現在｜\d\d:00$/.test(q('#rainSlotLabel').textContent), true);
-        t('滑桿：註明「僅顯示降雨預報，跑點燈號為目前狀況」', q('#rainBar').textContent.includes('僅顯示降雨預報，跑點燈號為目前狀況'), true);
+        t('滑桿：精簡一行，不再常駐「僅顯示降雨預報…」說明與刻度文字', !q('#rainBar').textContent.includes('僅顯示降雨預報') && !q('#rainBar .rb-note') && !q('#rainBar .rb-ticks'), true);
+        t('降雨圖例：說明「時間滑桿僅顯示降雨預報，跑點燈號為目前狀況」', q('#heatLegend').textContent.includes('時間滑桿僅顯示降雨預報，跑點燈號為目前狀況'), true);
         const sl = q('#rainSlider'); sl.value = '3'; sl.dispatchEvent(new Event('input', { bubbles: true }));
         t('滑桿：+3 小時的文字', /^\+3 小時｜\d\d:00$/.test(q('#rainSlotLabel').textContent), true);
         t('滑桿：時段會記住', state.rainSlot, 3);
@@ -2895,7 +2956,127 @@ function runTests() {
     // 設定選單與側邊欄的完整說明
     const full = ['OpenStreetMap', 'CARTO', 'Leaflet', '環境部環境資料開放平臺', 'Open-Meteo', 'ODbL', 'CC BY 4.0', '政府資料開放授權條款'];
     t('設定選單：有完整的「資料來源與授權」說明', (() => { const d = document.querySelector('#settingsMenu .js-credits'); return !!d && d.querySelector('summary').textContent === '資料來源與授權' && full.every((x) => d.textContent.includes(x)); })(), true);
-    t('側邊欄：也有完整的「資料來源與授權」說明（電腦版沒有設定選單）', (() => { const d = document.querySelector('#sidebar .js-credits'); return !!d && full.every((x) => d.textContent.includes(x)); })(), true);
+    t('側邊欄：沒有常駐的監測、資料模式、資料來源區塊（都在設定選單）', !document.querySelector('#sidebar .sb-footer, #sidebar .js-monitor, #sidebar .js-modeseg, #sidebar .js-credits, #sidebar .src-wrap'), true);
+  }
+  // ---- 階段 G 第一輪：toast 位置與排隊、持續性狀態改放卡片、精簡滑桿、電腦版側邊欄與設定選單 ----
+  {
+    const $ = (id) => document.getElementById(id);
+    const rc = (el) => el.getBoundingClientRect();
+    const hit = (a, b) => !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+    const vis = (el) => !!el && !el.hidden && getComputedStyle(el).display !== 'none' && rc(el).height > 0;
+    const keep = { layer: layerMode, sheet: state.sheetExpanded, sel: state.selectedId, focus: state.cardFocus, geoF: state.geoFailed, geoR: state.geoReason, pos: state.userPos };
+    const ev = (fn) => { try { return fn(); } catch (e) { return 'ERR ' + e.message; } };
+    closeMenus(); toggleSettings(false);
+    // --- M1：持續性狀態改放「目前位置」卡片，不用 toast ---
+    t('提示：定位失敗不再使用 toast（locateUser 不呼叫 showToast）', !/showToast\(/.test(locateUser.toString()), true);
+    t('提示：「最愛無法保存」不再使用 toast（noteFavSave、啟動檢查不呼叫 showToast）', !/showToast\(/.test(noteFavSave.toString()) && !/showToast\(FAV_MSG\.noStorage/.test(bootstrap.toString()), true);
+    $('toast').classList.remove('show');
+    state.userPos = null; state.geoFailed = true; state.geoReason = '定位權限被拒絕'; state.selectedId = null; state.cardFocus = null; renderCards();
+    t('提示：未取得定位 → 「目前位置」卡片顯示「未取得定位（定位權限被拒絕），點地圖上的點位查看環境」', document.querySelector('.js-card').textContent.includes('未取得定位（定位權限被拒絕），點地圖上的點位查看環境'), true);
+    state.geoReason = '此瀏覽器不支援定位'; renderCards();
+    t('提示：不支援定位的原因也寫在卡片內', document.querySelector('.js-card').textContent.includes('未取得定位（此瀏覽器不支援定位）'), true);
+    state.geoFailed = false; state.geoReason = ''; renderCards();
+    t('提示：沒有定位失敗時卡片是一般提示（不含「未取得定位」）', !document.querySelector('.js-card').textContent.includes('未取得定位'), true);
+    {
+      const sf = createFavStore({ getItem: () => null, setItem: () => { throw new Error('quota'); } }).load();
+      const real = favStore, realW = favWarned; favStore = sf; favWarned = false;
+      sf.addSpot(1); noteFavSave({ saved: false }); render();
+      t('提示：儲存失敗 → 最愛區塊與手機最愛清單常駐警示（不是 toast）', !!document.querySelector('.js-favs .fav-warn') && !!document.querySelector('#favMenu .fav-warn') && !$('toast').classList.contains('show'), true);
+      favStore = real; favWarned = realW; render();
+    }
+    // --- M1：一次性提示的位置（不遮住搜尋欄、降雨滑桿、版權行與按鈕、選單）---
+    const toastClear = () => { $('toast').classList.remove('show'); toastQueued = null; clearTimeout(toastQueueTimer); };
+    const tg = () => ({ toast: rc($('toast')), row: [rc($('attrBtn')), rc($('attrLine')), rc(document.querySelector('button[aria-label="回到我的位置"]'))],
+                        search: rc(isNarrow() ? document.querySelector('#mobileTop .search-box') : document.querySelector('#sidebar .search-box')) });
+    setSheet(false); setLayer('off'); toastClear(); showToast('一次性提示測試', 60000);
+    let g = tg();
+    t(isNarrow() ? '提示：手機版 Sheet 收合時，toast 在「按鈕列／版權行」上方' : '提示：電腦版 toast 在地圖底部中央、按鈕列／版權行上方', g.toast.height > 0 && g.row.every((r) => !hit(g.toast, r)) && g.toast.bottom <= Math.min(...g.row.map((r) => r.top)) + 1, true);
+    t('提示：toast 水平置中於地圖', Math.abs((g.toast.left + g.toast.right) / 2 - (rc($('map')).left + rc($('map')).right) / 2) < 2, true);
+    t('提示：toast 不遮住搜尋欄', !hit(g.toast, g.search), true);
+    if (state.data && state.dataMode !== 'live') {
+      setLayer('rain'); toastClear(); showToast('一次性提示測試', 60000); g = tg();
+      const rb = rc($('rainBar'));
+      t('提示：降雨時間滑桿顯示時，toast 在滑桿上方（不遮住滑桿）', g.toast.bottom <= rb.top + 1 && !hit(g.toast, rb) && g.row.every((r) => !hit(g.toast, r)), true);
+      // --- M2：精簡一行的滑桿 ---
+      t('滑桿：高度約 48–56px（一行）', rb.height >= 48 && rb.height <= 56, true);
+      const lb = rc($('rainSlotLabel')), sl = rc($('rainSlider'));
+      t('滑桿：左側是「+N 小時｜hh:mm」標籤、右側是滑桿，兩者在同一行', lb.right <= sl.left + 1 && Math.abs((lb.top + lb.bottom) / 2 - (sl.top + sl.bottom) / 2) < 6, true);
+      t('滑桿：標籤文字格式', /^(現在|\+\d+ 小時)｜\d\d:00$/.test($('rainSlotLabel').textContent), true);
+      t('滑桿：沒有刻度文字與常駐說明', !$('rainBar').querySelector('.rb-ticks, .rb-note') && !$('rainBar').textContent.includes('僅顯示降雨預報'), true);
+      t('滑桿：滑桿觸控高度 ≥ 44px', sl.height >= 44, true);
+      t('滑桿：說明移到降雨圖例（時間滑桿僅顯示降雨預報，跑點燈號為目前狀況）', $('heatLegend').textContent.includes(RAIN_BAR_NOTE), true);
+      setLayer('off');
+    }
+    toastClear();
+    // Sheet 展開（手機）：toast 貼在 Sheet 內部底部、版權行上方
+    if (isNarrow()) {
+      setSheet(true); toastClear(); showToast('一次性提示測試', 60000);
+      const tt = rc($('toast')), sh = rc($('sheet')), cr = rc(document.querySelector('#sheet .sheet-credit')), sb = rc(document.querySelector('#mobileTop .search-box'));
+      t('提示：手機版 Sheet 展開時，toast 貼在 Sheet 內部底部、常駐版權行上方', tt.top >= sh.top && tt.bottom <= cr.top + 1 && !hit(tt, sb), true);
+      setSheet(false); toastClear();
+    }
+    // Sheet 展開時握把不能被圖例等浮動元件蓋住（否則矮螢幕上點不到握把、收不回去）
+    if (isNarrow()) {
+      setLayer('pm25'); setSheet(true);
+      const hb = rc($('sheetHandle')), top = document.elementFromPoint((hb.left + hb.right) / 2, (hb.top + hb.bottom) / 2);
+      t('Sheet 展開時，握把中心點可以點到握把本身（沒有被圖例或其他浮動元件蓋住）', top === $('sheetHandle'), true);
+      setSheet(false); setLayer('off');
+    }
+    // 有選單開著 → 排隊，關閉後才顯示
+    for (const [name, open, close] of [['最愛清單', () => toggleFavMenu(true), () => toggleFavMenu(false)], ['運動模式選單', () => toggleSportMenu(true), () => toggleSportMenu(false)],
+                                       ['圖層選單', () => toggleLayerMenu(true), () => toggleLayerMenu(false)], ['ⓘ 說明', () => toggleInfoPanel(true), () => toggleInfoPanel(false)],
+                                       ['設定選單', () => toggleSettings(true), () => toggleSettings(false)]]) {
+      toastClear(); open(); showToast(`排隊測試：${name}`, 60000);
+      const queued = !$('toast').classList.contains('show') && !!toastQueued && overlaysOpen();
+      close(); flushToast();
+      t(`提示：${name}開著時 toast 先排隊、不顯示；關閉後才顯示`, queued && $('toast').classList.contains('show') && $('toast').textContent === `排隊測試：${name}`, true);
+    }
+    toastClear();
+    // --- D1：電腦版側邊欄與設定選單 ---
+    const gear = $('sbSettingsBtn'), hdr = document.querySelector('#sidebar .sb-header');
+    t('設定：側邊欄頂部有齒輪設定按鈕（44×44，在頁首右側）', !!gear && hdr.contains(gear) && (isNarrow() || (Math.round(rc(gear).width) === 44 && Math.round(rc(gear).height) === 44)), true);
+    t('設定：側邊欄只保留搜尋、資訊卡、我的最愛、點位列表', (() => { const sb = $('sidebar'); return !!sb.querySelector('.sb-search') && !!sb.querySelector('.js-card') && !!sb.querySelector('.js-favs') && !!sb.querySelector('.js-spotlist')
+      && !sb.querySelector('.sb-footer, .js-monitor, .js-modeseg, .js-credits, .src-wrap, .js-updated, details'); })(), true);
+    t('設定：背景監測、資料模式、資料來源與授權、資料更新時間都在設定選單', (() => { const m = $('settingsMenu'); return !!m.querySelector('.js-monitor') && !!m.querySelector('.js-modeseg') && !!m.querySelector('.js-credits') && !!m.querySelector('.js-updated') && !!m.querySelector('.src-wrap'); })(), true);
+    t('設定：初始收起', `${$('settingsMenu').hidden}|${gear.getAttribute('aria-expanded')}`, 'true|false');
+    gear.click();
+    t('設定：點齒輪展開（兩顆齒輪鈕的 aria-expanded 同步）', `${$('settingsMenu').hidden}|${gear.getAttribute('aria-expanded')}|${$('settingsBtn').getAttribute('aria-expanded')}`, 'false|true|true');
+    if (!isNarrow()) {
+      const sm = rc($('settingsMenu')), sbr = rc($('sidebar'));
+      t('設定：電腦版從側邊欄齒輪往下展開，在側邊欄範圍內、不超出畫面', sm.left >= sbr.left && sm.right <= sbr.right + 1 && sm.top >= rc(hdr).bottom - 1 && sm.bottom <= innerHeight, true);
+    }
+    t('設定：選單內容可見（背景監測開關、資料模式按鈕、資料來源與授權）', !!$('settingsMenu').querySelector('.switch') && $('settingsMenu').querySelectorAll('.js-modeseg button').length === 4 && !!$('settingsMenu').querySelector('.js-credits summary'), true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    t('設定：按 Esc 收起', `${$('settingsMenu').hidden}|${gear.getAttribute('aria-expanded')}`, 'true|false');
+    gear.click(); document.body.click();
+    t('設定：點選單外收起', $('settingsMenu').hidden, true);
+    gear.click(); toggleFavMenu(true);
+    t('設定：與地圖上的選單互斥（開設定選單會關閉最愛清單等選單）', (() => { toggleFavMenu(true); toggleSettings(true); const r = $('favMenu').hidden && !$('settingsMenu').hidden; toggleSettings(false); return r; })(), true);
+    toggleSettings(false);
+    t('設定：側邊欄的列表區（.sb-list）是唯一捲動的列表，資訊卡與最愛固定在上方（.sb-fixed）', !!document.querySelector('#sidebar .sb-fixed .js-card') && !!document.querySelector('#sidebar .sb-fixed .js-favs') && !!document.querySelector('#sidebar .sb-list .js-spotlist') && getComputedStyle(document.querySelector('#sidebar .sb-list')).overflowY === 'auto', true);
+    if (!isNarrow() && state.data && state.dataMode !== 'live') {
+      const realStore = favStore, m2 = {};
+      favStore = createFavStore({ getItem: (k) => (k in m2 ? m2[k] : null), setItem: (k, v) => { m2[k] = String(v); } }).load();
+      try {
+        setSport('running');
+        for (const id of [1, 3, 4, 6, 7, 8]) favStore.addSpot(id);
+        ensureFavWeather(); render();
+        const fl = document.querySelector('#sidebar .favs .fav-list');
+        t('側邊欄：最愛最多約 4 列，更多（6 個）時在區塊內捲動', fl.clientHeight <= 240 && fl.scrollHeight > fl.clientHeight, true);
+        t('側邊欄：最愛區塊的標題與說明固定、列表可捲動', getComputedStyle(fl).overflowY === 'auto', true);
+        favStore = createFavStore({ getItem: () => null, setItem() {} }).load(); favStore.addSpot(1); favStore.addSpot(3); favStore.addSpot(4); render();
+        selectSpot(1, { pan: false });
+        const fx = document.querySelector('#sidebar .sb-fixed');
+        if (innerHeight >= 800 && getSpotStatus(1) === 'green') { // 紅燈的資訊卡含替代跑點推薦（或「暫無更佳」說明），較高，固定區內會捲動
+          t(`側邊欄：${innerWidth}×${innerHeight}，選一個綠燈跑點＋3 個最愛，資訊卡與最愛不需捲動即可全部看到`, fx.scrollHeight <= fx.clientHeight + 1, true);
+        }
+        t('側邊欄：點位列表至少保留 140px 高', rc(document.querySelector('#sidebar .sb-list')).height >= 139, true);
+      } finally {
+        favStore = realStore; setSport('running'); render();
+      }
+    }
+    Object.assign(state, { geoFailed: keep.geoF, geoReason: keep.geoR, userPos: keep.pos });
+    setLayer(keep.layer); setSheet(keep.sheet); state.selectedId = keep.sel; state.cardFocus = keep.focus; render(); toastClear(); toggleSettings(false);
   }
   // ---- 階段 D+：點位天氣檔（data/weather.json）----
   {
@@ -3354,6 +3535,7 @@ const state = {
   favEvaluations: {},   // 最愛自選點位 id → 判定結果
   monitor: { on: false, perm: 'default', permReason: '', msg: '', testMsg: '', lastCheck: null, lastResult: '', timer: null, nextAt: null, pendingFirst: false }, // 背景監測（預設關閉）
   geoFailed: false,     // 定位失敗（供資訊卡提示「未取得定位」）
+  geoReason: '',        // 定位失敗的原因（顯示在「目前位置」卡片內，不再用 toast）
   sheetExpanded: false, // 窄螢幕 Bottom Sheet 是否展開
 };
 
@@ -3725,11 +3907,13 @@ function infoCardHtml() {
                       actions: favBtnHtml(`spot:${spot.id}`, on) });
   }
   if (state.userPos && state.userEvaluation) {
-    return cardHtml({ title: '目前位置', sub: inBBox(state.userPos.lat, state.userPos.lng) ? '依附近測站與氣象估算' : '不在台北市範圍內',
+    return cardHtml({ title: '目前位置', sub: inBBox(state.userPos.lat, state.userPos.lng) ? '依附近測站與氣象估算' : '目前位置不在台北市範圍內，仍以全市點位顯示',
                       ev: state.userEvaluation, reading: state.userReading, closable: false,
                       ref: { lat: state.userPos.lat, lng: state.userPos.lng, excludeId: null, kind: 'place' } });
   }
-  return hint(`點選地圖上的${sportText().unit}，查看是否適合出發${state.geoFailed ? '<br>（未取得定位，無法顯示目前位置）' : ''}<br>${pickTip()}`);
+  // 持續性狀態（未取得定位）直接顯示在「目前位置」卡片內，不用 toast
+  if (state.geoFailed) return hint(`<strong class="hint-strong">未取得定位${state.geoReason ? `（${escapeHtml(state.geoReason)}）` : ''}，點地圖上的點位查看環境</strong><br>${pickTip()}`);
+  return hint(`點選地圖上的${sportText().unit}，查看是否適合出發<br>${pickTip()}`);
 }
 
 function renderCards() {
@@ -4040,10 +4224,10 @@ function initSheet() {
 /** 設定選單開關（窄螢幕） */
 function toggleSettings(open) {
   const menu = document.getElementById('settingsMenu');
-  const btn = document.getElementById('settingsBtn');
   const willOpen = open === undefined ? menu.hidden : open;
+  if (willOpen) { closeMenus(); closeSearchLists(); } // 與地圖上的選單、搜尋下拉互斥
   menu.hidden = !willOpen;
-  btn.setAttribute('aria-expanded', String(willOpen));
+  for (const id of ['settingsBtn', 'sbSettingsBtn']) { const b = document.getElementById(id); if (b) b.setAttribute('aria-expanded', String(willOpen)); }
 }
 
 /** 綁定 UI 事件 */
@@ -4080,8 +4264,9 @@ function bindUI() {
   initMapPicking();
   // 窄螢幕：設定選單
   document.getElementById('settingsBtn').addEventListener('click', () => toggleSettings());
+  document.getElementById('sbSettingsBtn').addEventListener('click', () => toggleSettings());
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('#settingsMenu') && !e.target.closest('#settingsBtn')) toggleSettings(false);
+    if (!e.target.closest('#settingsMenu') && !e.target.closest('#settingsBtn') && !e.target.closest('#sbSettingsBtn')) toggleSettings(false);
   });
   document.querySelectorAll('.search[data-search]').forEach(initSearch);
   initSheet();
@@ -4111,18 +4296,17 @@ function bindUI() {
 /**
  * 取得使用者位置。
  * - 成功：標記藍點；若在台北市範圍內則移至該處，否則保留全市視野並提示。
- * - 失敗 / 拒絕 / 不支援：維持台北車站為中心、縮放 12，並提示「未取得定位」。
+ * - 失敗 / 拒絕 / 不支援：維持台北車站為中心、縮放 12，並在「目前位置」卡片顯示「未取得定位（原因），點地圖上的點位查看環境」（不用 toast）。
  */
 function locateUser({ recenter = true } = {}) {
   if (!('geolocation' in navigator)) {
-    state.geoFailed = true; renderCards();
-    showToast('未取得定位：此瀏覽器不支援定位，以台北車站為中心顯示');
+    state.geoFailed = true; state.geoReason = '此瀏覽器不支援定位'; renderCards();
     return;
   }
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       const first = !state.userPos;
-      state.geoFailed = false;
+      state.geoFailed = false; state.geoReason = '';
       state.userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
       // 首次取得定位：重新載入，讓氣象請求納入使用者座標；之後只重算 IDW
       if (first) refreshData(); else if (state.data) computeReadings();
@@ -4130,16 +4314,13 @@ function locateUser({ recenter = true } = {}) {
       if (!recenter) return;
       if (inBBox(state.userPos.lat, state.userPos.lng)) {
         flyToPoint(state.userPos.lat, state.userPos.lng, CONFIG.LOCATED_ZOOM, 0.8);
-      } else {
-        showToast('目前位置不在台北市範圍內，仍以全市跑點顯示');
-      }
+      } // 目前位置不在台北市範圍內：改在「目前位置」卡片的副標說明，不用 toast
     },
     (err) => {
       const reason = err && err.code === 1 ? '定位權限被拒絕'
                    : err && err.code === 3 ? '定位逾時'
                    : '無法取得位置';
-      state.geoFailed = true; renderCards();
-      showToast(`未取得定位（${reason}），以台北車站為中心顯示`);
+      state.geoFailed = true; state.geoReason = reason; renderCards();
     },
     { enableHighAccuracy: true, timeout: CONFIG.GEO_TIMEOUT_MS, maximumAge: 60000 }
   );
@@ -4314,7 +4495,7 @@ const RAIN_LEGEND = [
 ];
 const RAIN_UNAVAILABLE = '降雨預報暫時無法取得';
 const RAIN_NOTE = 'Open-Meteo 氣象預報，降雨機率的原始解析度約 27 km，僅供參考。預報以方格計算，邊界可能呈直線';
-const RAIN_BAR_NOTE = '僅顯示降雨預報，跑點燈號為目前狀況';
+const RAIN_BAR_NOTE = '時間滑桿僅顯示降雨預報，跑點燈號為目前狀況'; // 說明放在降雨圖例裡（不常駐於滑桿）
 
 /**
  * 降雨機率 → 熱力圖視覺分級 'dry'（< 10）| 'low'（10–30）| 'mid'（31–60）| 'high'（> 60）。
@@ -4525,7 +4706,7 @@ function renderLegend() {
     const sw = (lv) => `rgba(${RAIN_COLORS[lv].join(',')},${op})`;
     const bad = state.rain && state.rain.status === 'unavailable';
     full = '<h3>降雨機率（%）</h3><ul>' + RAIN_LEGEND.map((l) => `<li><span class="sw" style="background:${sw(l.level)}"></span><span class="rng">${l.rng.replace('<', '&lt;').replace('>', '&gt;')}</span><span class="dsc">${l.dsc}</span></li>`).join('') + '</ul>' +
-      (bad ? `<p class="msg">${RAIN_UNAVAILABLE}</p>` : '') + `<p class="note">${RAIN_NOTE}。</p>`;
+      (bad ? `<p class="msg">${RAIN_UNAVAILABLE}</p>` : '') + `<p class="note">${RAIN_NOTE}。</p><p class="note">${RAIN_BAR_NOTE}。</p>`;
     compact = '降雨 ' + RAIN_LEGEND.map((l) => `<span class="i"><span class="sw" style="background:${sw(l.level)}"></span>${l.short.replace('<', '&lt;').replace('>', '&gt;')}</span>`).join('');
     label = '降雨機率圖例';
   }
@@ -4540,16 +4721,15 @@ function renderLegend() {
 /** 降雨時間滑桿（只在降雨圖層顯示）；資料不可用時顯示「降雨預報暫時無法取得」 */
 function renderRainBar() {
   const bar = document.getElementById('rainBar');
-  if (layerMode !== 'rain') { bar.hidden = true; return; }
+  if (layerMode !== 'rain') { bar.hidden = true; document.body.classList.remove('has-rain-bar'); return; }
   const r = state.rain;
   bar.hidden = false;
+  document.body.classList.add('has-rain-bar'); // 一次性提示（toast）會改放在滑桿上方
   if (!r || r.status === 'loading') { bar.innerHTML = '<p class="rb-msg" role="status">載入降雨預報…</p>'; return; }
   if (r.status === 'unavailable') { bar.innerHTML = `<p class="rb-msg" role="status">${RAIN_UNAVAILABLE}</p>`; return; }
   const max = r.slots - 1;
-  bar.innerHTML = `<div class="rb-top"><span class="rb-label" id="rainSlotLabel" aria-live="polite">${rainSlotLabel(state.rainSlot)}</span></div>
-    <input id="rainSlider" type="range" min="0" max="${max}" step="1" value="${state.rainSlot}" aria-label="降雨預報時間（現在到 +${max} 小時）" aria-valuetext="${rainSlotLabel(state.rainSlot)}">
-    <div class="rb-ticks" aria-hidden="true"><span>現在</span><span>+${Math.round(max / 2)}</span><span>+${max}</span></div>
-    <p class="rb-note">${RAIN_BAR_NOTE}</p>`;
+  bar.innerHTML = `<span class="rb-label" id="rainSlotLabel" aria-live="polite">${rainSlotLabel(state.rainSlot)}</span>
+    <input id="rainSlider" type="range" min="0" max="${max}" step="1" value="${state.rainSlot}" aria-label="降雨預報時間（現在到 +${max} 小時）" aria-valuetext="${rainSlotLabel(state.rainSlot)}">`;
 }
 
 function renderRainUi() { renderLegend(); renderRainBar(); }
@@ -5012,7 +5192,7 @@ function favInfo(f) {
 
 /** 儲存失敗時提示一次，並在最愛區塊 / 設定選單顯示常駐說明 */
 function noteFavSave(result) {
-  if (result && result.saved === false && !favWarned) { favWarned = true; showToast(FAV_MSG.noStorage, 6000, true); }
+  if (result && result.saved === false && !favWarned) { favWarned = true; renderFavWarn(); renderFavorites(); } // 常駐警示（最愛清單、設定選單），不用 toast
 }
 function renderFavWarn() {
   document.querySelectorAll('.js-fav-warn').forEach((el) => { el.hidden = favStore.storageOk; el.textContent = favStore.storageOk ? '' : FAV_MSG.noStorage; });
@@ -5044,14 +5224,14 @@ function renderFavorites() {
   const head = `<h2 class="sb-section-title">我的最愛・${label} <span class="fav-count-badge num">${items.length}</span></h2>`;
   const body = !items.length ? `<p class="fav-empty">${FAV_EMPTY_TEXT}</p>`
     : `<ul class="spot-list fav-list">${items.map((f) => favRowHtml(f, pos, '', true)).join('')}</ul>`;
-  const note = `<p class="fav-note fav-block-note">${FAV_NOTE_TEXT}</p>`
+  const note = `<p class="fav-note fav-block-note">最愛只存在這台裝置與這個瀏覽器</p>`
     + (favStore.storageOk ? '' : `<p class="fav-warn">${FAV_MSG.noStorage}</p>`);
   document.querySelectorAll('.js-favs').forEach((el) => { el.innerHTML = head + body + note; });
   // 窄螢幕：地圖上的最愛按鈕（數量角標）與清單
   const menuBody = !items.length ? `<p class="fav-empty">${FAV_EMPTY_TEXT}</p>`
     : `<ul class="spot-list fav-list" role="none">${items.map((f) => favRowHtml(f, pos, 'menuitem')).join('')}</ul>`;
   document.querySelectorAll('.js-favmenu').forEach((el) => {
-    el.innerHTML = `<p class="fm-title">我的最愛・${label}</p>${menuBody}<p class="fav-note">最愛只存在這台裝置與這個瀏覽器</p>`;
+    el.innerHTML = `<p class="fm-title">我的最愛・${label}</p>${menuBody}<p class="fav-note">最愛只存在這台裝置與這個瀏覽器</p>${favStore.storageOk ? '' : `<p class="fav-warn">${FAV_MSG.noStorage}</p>`}`;
   });
   const badge = document.getElementById('favCount'), btn = document.getElementById('favBtn');
   if (badge && btn) {
@@ -5220,7 +5400,7 @@ const favListIds = (list) => [...list.children].map((li) => li.dataset.favId);
 
 function favDragStart(li, clientY) {
   const list = li.parentElement;
-  favDrag = { li, list, scroller: li.closest('.fav-menu, .sb-scroll'), grab: clientY - li.getBoundingClientRect().top, y: clientY, before: favListIds(list), raf: 0 };
+  favDrag = { li, list, scroller: li.closest('.fav-menu, .fav-list'), grab: clientY - li.getBoundingClientRect().top, y: clientY, before: favListIds(list), raf: 0 };
   li.classList.add('is-dragging');
   list.classList.add('is-sorting');
   document.body.classList.add('fav-sorting');
@@ -5635,7 +5815,7 @@ function bootstrap() {
   bindUI();
   initHeatControl();
   initFavorites();
-  if (!favStore.storageOk) { favWarned = true; showToast(FAV_MSG.noStorage, 6000, true); }
+  if (!favStore.storageOk) favWarned = true; // 儲存空間不可用：警示常駐顯示在最愛清單與設定選單（不用 toast）
   renderModeSwitch();
   render();
   locateUser({ recenter: true });
@@ -5648,7 +5828,7 @@ window.SafeAir = {
   SPOTS, SPORTS, setSport, visibleSpots, sportText, spotArea, loadSport, SPORT_KEY, buildMockWeather, CONFIG, PM25_SOURCES, state, getFavStore: () => favStore, createFavStore, validateFavName, haversine, selectSpot,
   idwEstimate, moenvAdapter, lassAdapter, cleanStations, refreshData, setDataMode, currentTaipeiHourKey,
   classifyIndicator, evaluate, adviceFor, runTests, contrastRatio,
-  resetSheetScroll, sortInsertIndex, planPlaceWeather, openLayerFromMetric, fetchPlaceWeather, favWxCache, FAV_WX_BATCH, parseWeather, splitWeatherPoints, loadWeatherCombined, weatherPoints, setLayer, getLayer: () => layerMode, getRain: () => state.rain, parseRain, rainStateFrom, buildMockRain, rainInterp, rainLevel, rainAreaShare, RAIN_COLORS, pointInPolygon, TAIPEI_OUTLINE, districtOf, buildPickPlace, pickAt, createLongPressDetector, setMonitoring, testNotification, monitorCheck, notifyAssess, notifyBody, monitorTarget, scheduleMonitor, monitorTick, NOTIFY_TITLE, recommendSpots, selectSearchPlace, geocode, clearSelection, setHeatmap, getHeatStats: () => heatField && heatField.stats, getHeatField: () => heatField, heatValueAt, heatPixelAt, buildHeatField,
+  showToast, flushToast, overlaysOpen, resetSheetScroll, sortInsertIndex, planPlaceWeather, openLayerFromMetric, fetchPlaceWeather, favWxCache, FAV_WX_BATCH, parseWeather, splitWeatherPoints, loadWeatherCombined, weatherPoints, setLayer, getLayer: () => layerMode, getRain: () => state.rain, parseRain, rainStateFrom, buildMockRain, rainInterp, rainLevel, rainAreaShare, RAIN_COLORS, pointInPolygon, TAIPEI_OUTLINE, districtOf, buildPickPlace, pickAt, createLongPressDetector, setMonitoring, testNotification, monitorCheck, notifyAssess, notifyBody, monitorTarget, scheduleMonitor, monitorTick, NOTIFY_TITLE, recommendSpots, selectSearchPlace, geocode, clearSelection, setHeatmap, getHeatStats: () => heatField && heatField.stats, getHeatField: () => heatField, heatValueAt, heatPixelAt, buildHeatField,
 };
 
 bootstrap();
