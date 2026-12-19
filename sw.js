@@ -1,4 +1,4 @@
-/* SafeAir Run Service Worker
+/* GoSafe Service Worker
  * 只負責兩件事：讓手機瀏覽器能以 registration.showNotification 顯示通知（Android Chrome 不允許頁面直接 new Notification），
  * 以及點擊通知後把使用者帶回頁面。不快取、不攔截任何請求。
  */

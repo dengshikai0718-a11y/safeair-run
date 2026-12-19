@@ -18,9 +18,9 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="SafeAir Run">
+<meta name="apple-mobile-web-app-title" content="GoSafe">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>SafeAir Run</title>
+<title>GoSafe</title>
 <meta name="description" content="慢跑場域環境查詢：依 PM2.5、降雨機率、紫外線與體感溫度判斷台北跑點是否適合出發。">
 <!-- 唯一的外部依賴：Leaflet 1.9.4（鎖定版本，附 SRI 完整性校驗） -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -123,7 +123,7 @@ button { font: inherit; color: inherit; }
   #sidebar .metric { padding: 7px 12px; }
   #sidebar .rec { margin-top: 8px; padding-top: 8px; }
   #sidebar .rec .spot-item, #sidebar .favs .fav-item { min-height: 46px; padding-top: 3px; padding-bottom: 3px; }
-  #sidebar .chip { margin-top: 6px; }
+  #sidebar .chip-row { margin-top: 6px; }
   #sidebar .rec-title { margin-bottom: 2px; }
   #sidebar .favs .sb-section-title { padding: 8px 20px 4px; }
   #sidebar .favs .spot-list { padding-bottom: 4px; }
@@ -410,6 +410,11 @@ button { font: inherit; color: inherit; }
 .card-close { width: var(--touch); height: var(--touch); margin: -8px -8px -8px 0; flex: none; border: 0; border-radius: 50%;
               background: transparent; color: var(--text-2); display: grid; place-items: center; cursor: pointer; }
 .card-close:hover { background: var(--hover); }
+.chip-row { display: flex; align-items: center; gap: 6px; margin-top: 10px; min-width: 0; }
+.chip-row .chip { margin-top: 0; flex: none; }
+.tag-cover { display: inline-flex; align-items: center; gap: 3px; flex: none; padding: 3px 8px; border-radius: 999px; background: #E2E8F0; color: var(--text-2); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.tag-cover .icon { width: 13px; height: 13px; }
+@media (max-width: 359.98px) { .chip-row { gap: 4px; } .tag-cover { padding: 3px 6px; font-size: 11px; } .tag-cover .icon { display: none; } } /* 很窄的螢幕（320px）：省略傘圖示，避免壓到右側動作鈕 */
 .chip { display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; padding: 3px 10px; border-radius: 999px;
         background: var(--st-bg); color: var(--st-text); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .chip .icon { width: 14px; height: 14px; }
@@ -467,7 +472,7 @@ button { font: inherit; color: inherit; }
   #sheet:not(.expanded) .card-head { display: contents; }
   #sheet:not(.expanded) .card-head .status-dot { grid-column: 1; grid-row: 1 / span 2; }
   #sheet:not(.expanded) .card-head .titles { grid-column: 2; grid-row: 1; align-self: end; }
-  #sheet:not(.expanded) .chip { grid-column: 2; grid-row: 2; margin: 2px 0 0; justify-self: start; align-self: start; }
+  #sheet:not(.expanded) .chip-row { grid-column: 2; grid-row: 2; margin: 2px 0 0; justify-self: start; align-self: start; }
   #sheet:not(.expanded) .card-actions { grid-column: 3; grid-row: 1 / span 2; }
   #sheet:not(.expanded) .metrics { grid-column: 1 / -1; grid-row: 3; margin-top: 6px; gap: 6px; }
   #sheet:not(.expanded) .metric { padding: 5px 10px; }
@@ -634,6 +639,7 @@ body.has-rain-bar #toast { bottom: calc(var(--sheet-offset) + 66px + 52px + 8px)
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
   <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></symbol>
   <symbol id="i-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.7 5.7c3.1 3.4 3.1 9.2 0 12.6M18.3 5.7c-3.1 3.4-3.1 9.2 0 12.6"/></symbol>
+  <symbol id="i-umbrella" viewBox="0 0 24 24"><path d="M22 12a10 10 0 0 0-20 0z"/><path d="M12 12v7a2 2 0 0 0 4 0"/><path d="M12 2v1"/></symbol>
   <symbol id="i-run" viewBox="0 0 24 24"><circle cx="14" cy="4.5" r="1.8"/><path d="M8 21l3-6 3 2v5"/><path d="M6 12l2-4 4-1 3 3 3 1"/><path d="M11 15l1-5"/></symbol>
 </svg>
 
@@ -641,7 +647,7 @@ body.has-rain-bar #toast { bottom: calc(var(--sheet-offset) + 66px + 52px + 8px)
   <!-- 寬螢幕側邊欄：搜尋欄 → 資訊卡 → 跑點列表（搜尋與資訊卡於第 5 階段加入） -->
   <aside id="sidebar" aria-label="跑點資訊">
     <div class="sb-header">
-      <div class="brand"><span class="brand-mark"><svg class="icon"><use href="#i-run"/></svg></span>SafeAir Run</div>
+      <div class="brand"><span class="brand-mark"><svg class="icon"><use href="#i-run"/></svg></span>GoSafe</div>
       <!-- 設定（齒輪）：背景監測、資料模式、資料來源與授權都收進設定選單（與手機版同一份） -->
       <button type="button" id="sbSettingsBtn" class="sb-gear" aria-label="設定" title="設定" aria-expanded="false" aria-controls="settingsMenu">
         <svg class="icon"><use href="#i-settings"/></svg>
@@ -864,7 +870,7 @@ const CONFIG = {
   MIN_VALID_STATIONS: 2,     // 台北範圍內有效測站 < 2 時改用 Mock
   // IDW：p=2、<50 m 直接採用該測站；距離只決定顯示、不影響數值：
   //   最近測站 > 8 km → 熱力圖留白（環境部測站下，台北市界內 99.1% 的位置在 8 km 內）
-  //   最近測站 > 5 km → 資訊卡標示「5 公里內無測站」（市界內 84.3% 在 5 km 內）
+  //   最近測站 > 5 km → nearby=false（畫面上不再顯示任何提醒文字，只保留計算結果；市界內 84.3% 在 5 km 內）
   IDW: { power: 2, snapM: 50, heatBlankM: 8000, nearLabelM: 5000 },
   // IDW 採用的測站範圍：台北範圍框向外約 10 km（納入基隆、淡水、林口、樹林等站，改善市界邊緣的估算）
   STATION_BBOX: { minLng: 121.35, maxLng: 121.77, minLat: 24.87, maxLat: 25.30 },
@@ -1233,7 +1239,7 @@ async function fetchJson(url, ms = CONFIG.FETCH_TIMEOUT_MS, init = { cache: 'no-
    - 抓取腳本轉成 { source, license, fetchedAt, publishTime, stations: [{ id, name, county, lat, lng, pm25, pm25Avg, time }] }，
      非數值存 null、time 轉為 ISO（+08:00）。
    - 取值規則：pm25 有效（> 0 且 ≤ 500）就用它；否則改用 pm25Avg，並標記 pmFrom = 'avg'
-     （資訊卡在「最近測站」使用移動平均值時註明）；兩者都無效 → 留給 cleanStations 計為無效值。
+     （畫面不顯示註記）；兩者都無效 → 留給 cleanStations 計為無效值。
    --------------------------------------------------------------------- */
 function moenvAdapter(json) {
   if (!json || !Array.isArray(json.stations)) throw new DataError('parse');
@@ -1760,8 +1766,8 @@ function pointInPolygon(lat, lng, poly = TAIPEI_OUTLINE) {
  *   與最近測站距離 < snapM（50 m）時直接採用該測站數值。
  * - 距離遠近只影響顯示，不影響數值：
  *     heatBlank：最近測站 > heatBlankM（8 km）→ 熱力圖留白；
- *     nearby   ：最近測站 ≤ nearLabelM（5 km）；否則資訊卡標示「5 公里內無測站，數值以較遠測站推估」。
- * - nearest：最近的測站物件（資訊卡據此判斷是否「使用移動平均值」）。
+ *     nearby   ：最近測站 ≤ nearLabelM（5 km）（只是計算結果，畫面不顯示提醒文字）。
+ * - nearest：最近的測站物件（pmFrom 可辨識是否使用移動平均值；畫面不顯示提醒文字）。
  * - 距離用等距圓柱近似（誤差 < 0.1%，台北範圍內足夠），熱力圖每格都呼叫，需要快。
  * 回傳 { value, method: 'snap' | 'idw', nearestM, nearest, heatBlank, nearby, n } 或 null（沒有任何測站）。
  */
@@ -2008,6 +2014,12 @@ function runTests() {
     t('標籤：地面濕滑黃燈 → 「建議留意・地面濕滑」', chipOf(bb({ past: 1 })), STATUS_META.yellow.label + '・地面濕滑');
     t('標籤：主因是 PM2.5（四格之一）→ 不加原因', chipOf(bb({ pm25: 20 })), STATUS_META.yellow.label);
     t('標籤：濕滑與 PM2.5 同為黃燈時主因為 PM2.5（優先順序）→ 不加原因', chipOf(bb({ pm25: 20, past: 1 })), STATUS_META.yellow.label);
+    // 「有遮雨棚」小標籤：同一行（.chip-row 內）、不論燈號都顯示；露天球場與慢跑點位不顯示
+    const rowOf = (ev) => { const d = document.createElement('div'); d.innerHTML = cardHtml({ title: 'x', sub: '', ev, reading: { pm25: 10, rain: 10, uvi: 3, feels: 24, past: 0 }, closable: false, ref: null }); return d.querySelector('.chip-row'); };
+    t('有遮雨棚小標籤：遮雨棚球場綠燈、黃燈、紅燈都顯示，且與燈號標籤在同一行容器內', [sh({}), sh({ rain: 80 }), sh({ pm25: 40 })].every((e) => { const rw = rowOf(e); return !!rw.querySelector('.chip') && rw.querySelector('.tag-cover') && rw.querySelector('.tag-cover').textContent.trim() === '有遮雨棚'; }), true);
+    t('有遮雨棚小標籤：露天球場（false／null）與慢跑點位不顯示', [bb({}, false), bb({ pm25: 40 }, null), evaluate(ok, { sport: 'running', covered: null }), evaluate(ok)].every((e) => !rowOf(e).querySelector('.tag-cover')), true);
+    t('有遮雨棚小標籤：只有一個 .chip、標籤放在 .chip 之外（不影響燈號標籤文字）', rowOf(sh({ past: 1 })).querySelectorAll('.chip').length === 1 && !rowOf(sh({})).querySelector('.chip').textContent.includes('遮雨棚'), true);
+    t('「移動平均值」「公里內無測站」提醒不再出現在資訊卡', (() => { const d = document.createElement('div'); d.innerHTML = cardHtml({ title: 'x', sub: '', ev: evaluate(ok), reading: { pm25: 10, rain: 10, uvi: 3, feels: 24, pmEstimate: { nearby: false, nearest: { pmFrom: 'avg' } } }, closable: false, ref: null }); const tx = d.textContent; return !tx.includes('移動平均') && !tx.includes('公里內無測站') && !tx.includes('數值以較遠測站推估'); })(), true);
     t('標籤：全綠不加原因', chipOf(bb({})), STATUS_META.green.label);
     t('標籤：有遮雨棚、降雨黃燈（主因 rain 是四格之一）→ 不加原因', chipOf(sh({ rain: 80 })), STATUS_META.yellow.label);
     t('標籤：原因文字放在標籤（.chip）內，不另外增加一行（.chip 在收合時常駐顯示）', (() => { const d = document.createElement('div'); d.innerHTML = cardHtml({ title: 'x', sub: '', ev: bb({ past: 1 }), reading: { pm25: 10, rain: 10, uvi: 3, feels: 24, past: 1 }, closable: false, ref: null }); return !!d.querySelector('.chip .chip-reason') && d.querySelectorAll('.chip').length === 1; })(), true);
@@ -3188,7 +3200,7 @@ function runTests() {
     t('通知：三項都缺值 → 資料不足、不通知', `${notifyAssess({ feels: 24 }).worst}|${notifyAssess(null).worst}`, 'unknown|unknown');
     t('通知：測試通知三項皆綠燈 → 「行政區｜測試通知：目前各項指標良好」', notifyBody('大安區', [], true), '大安區｜測試通知：目前各項指標良好');
     t('通知：測試通知有黃紅燈 → 與一般通知相同格式', notifyBody('大安區', A({ rain: 40 }).items, true), '大安區｜注意：降雨機率高');
-    t('通知：標題為「SafeAir Run」', NOTIFY_TITLE, 'SafeAir Run');
+    t('通知：標題為「GoSafe」', NOTIFY_TITLE, 'GoSafe');
     t('通知：各指標用語（PM2.5 偏高、降雨機率高、紫外線偏強）', NOTIFY_KEYS.map((k) => NOTIFY_TEXT[k]).join('、'), 'PM2.5 偏高、降雨機率高、紫外線偏強');
     t('通知：檢查間隔 1 小時', CONFIG.MONITOR.intervalMin, 60);
     t('通知：沒有冷卻機制（相關函式與設定已移除）', typeof cooldownRemainingMin === 'undefined' && !('cooldownMin' in CONFIG.MONITOR), true);
@@ -3829,8 +3841,6 @@ function cardHtml({ title, sub, ev, reading, closable, ref, actions = '', below 
   const notes = [];
   if (ev.partial && status !== 'unknown') notes.push('部分資料暫缺');
   const est = reading && reading.pmEstimate;
-  if (est && !est.nearby) notes.push(`${CONFIG.IDW.nearLabelM / 1000} 公里內無測站，數值以較遠測站推估`);
-  if (est && est.nearest && est.nearest.pmFrom === 'avg') notes.push('PM2.5 使用移動平均值（最近測站暫缺即時值）');
   if (ev.ignored && ev.ignored.includes('uvi')) notes.push('有遮蔽，不受日曬影響');
   const src = getSourceStatus();
   return `<article class="card ${meta.cls}" aria-label="${escapeHtml(title)}環境狀態">
@@ -3840,7 +3850,7 @@ function cardHtml({ title, sub, ev, reading, closable, ref, actions = '', below 
       <div class="card-actions">${actions}${closable ? `<button type="button" class="card-close" data-action="clear-selection" aria-label="取消選取，改看目前位置">${iconSvg('i-x')}</button>` : ''}</div>
     </div>
     ${below}
-    <span class="chip">${iconSvg(meta.icon)}<span class="chip-text">${meta.label}${offGridReason(ev)}</span></span>
+    <div class="chip-row"><span class="chip">${iconSvg(meta.icon)}<span class="chip-text">${meta.label}${offGridReason(ev)}</span></span>${ev.covered === true ? `<span class="tag-cover">${iconSvg('i-umbrella')}有遮雨棚</span>` : ''}</div>
     <p class="card-advice">${escapeHtml(adviceFor(ev))}</p>
     <div class="metrics">${INDICATORS.map((ind) => metricHtml(ind, reading, ev)).join('')}</div>
     ${pastRainHtml(ev, reading)}
@@ -5590,7 +5600,7 @@ function initFavorites() {
    ===================================================================== */
 const NOTIFY_KEYS = ['pm25', 'rain', 'uvi'];                                     // 通知判定的三項（同燈號時的排序依此順序）
 const NOTIFY_TEXT = { pm25: 'PM2.5 偏高', rain: '降雨機率高', uvi: '紫外線偏強' };   // 各指標的通知用語
-const NOTIFY_TITLE = 'SafeAir Run';
+const NOTIFY_TITLE = 'GoSafe';
 
 /**
  * 通知用的指標評估（純函式）：只看 PM2.5、降雨機率、紫外線（慢跑門檻 classifyIndicator）。

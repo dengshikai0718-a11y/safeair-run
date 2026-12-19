@@ -1,6 +1,6 @@
 {
-  "name": "SafeAir Run",
-  "short_name": "SafeAir Run",
+  "name": "GoSafe",
+  "short_name": "GoSafe",
   "description": "慢跑場域環境查詢：依 PM2.5、降雨機率、紫外線與體感溫度判斷台北跑點是否適合出發。",
   "lang": "zh-TW",
   "start_url": "./",
