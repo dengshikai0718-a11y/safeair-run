@@ -1034,12 +1034,12 @@ const MOCK_SCENARIOS = {
     spots: {
       1: { pm25: 9.0 },              // 大安森林公園
       2: { pm25: 11.0, uvi: 6.5 },   // 大佳河濱公園 → 🟡
-      3: { pm25: 12.0 },             // 國立中正紀念堂
+      3: { pm25: 11.0 },             // 國立中正紀念堂
       4: { pm25: 10.0 },             // 花博公園新生園區
       5: { pm25: 38.0 },             // 青年公園 → 🔴
     },
   },
-  // 高空汙：大佳河濱公園 PM2.5 落在黃燈，其餘點位（含籃球場）≥ 35.5 → 🔴
+  // 高空汙：大佳河濱公園 PM2.5 落在黃燈，其餘點位（含籃球場）≥ 30.5 → 🔴
   pollution: {
     label: '高空汙',
     stationPm: (st) => (st.pol !== undefined ? st.pol : Math.round((st.pm * 1.5 + 32) * 10) / 10),
@@ -1812,7 +1812,7 @@ const INDICATORS = [
 
 /**
  * 單項指標分級（純函式）。門檻：
- *   PM2.5：≤ 15.4 綠｜> 15.4 且 < 35.5 黃｜≥ 35.5 紅
+ *   PM2.5（環境部 114 年 1 月起 AQI 分級）：≤ 12.4 綠｜> 12.4 且 < 30.5 黃｜≥ 30.5 紅
  *   降雨  ：≤ 30 綠  ｜> 30 且 ≤ 60 黃    ｜> 60 紅
  *   UVI   ：≤ 5.0 綠 ｜> 5.0 且 < 8.0 黃  ｜≥ 8.0 紅
  *   體感  ：10.0～30.0 綠｜5.0～< 10.0 或 > 30.0～33.0 黃｜< 5.0 或 > 33.0 紅
@@ -1821,7 +1821,7 @@ const INDICATORS = [
 function classifyIndicator(key, v) {
   if (v === null || v === undefined || !Number.isFinite(v)) return null;
   switch (key) {
-    case 'pm25':  return v <= 15.4 ? 'green' : v < 35.5 ? 'yellow' : 'red';
+    case 'pm25':  return v <= 12.4 ? 'green' : v < 30.5 ? 'yellow' : 'red';
     case 'rain':  return v <= 30 ? 'green' : v <= 60 ? 'yellow' : 'red';
     case 'uvi':   return v <= 5.0 ? 'green' : v < 8.0 ? 'yellow' : 'red';
     case 'feels':
@@ -1933,8 +1933,8 @@ function runTests() {
   const cases = [];
   const t = (name, actual, expected) => cases.push({ name, expected, actual, ok: actual === expected });
   const L = classifyIndicator;
-  // PM2.5：15.4 / 15.5 / 35.4 / 35.5
-  [[15.4, 'green'], [15.5, 'yellow'], [35.4, 'yellow'], [35.5, 'red'], [0.1, 'green'], [500, 'red']]
+  // PM2.5：12.4 / 12.5 / 30.4 / 30.5
+  [[12.4, 'green'], [12.5, 'yellow'], [30.4, 'yellow'], [30.5, 'red'], [0.1, 'green'], [500, 'red']]
     .forEach(([v, e]) => t(`PM2.5 ${v}`, L('pm25', v), e));
   // 降雨：30 / 31 / 60 / 61
   [[0, 'green'], [30, 'green'], [31, 'yellow'], [60, 'yellow'], [61, 'red'], [100, 'red']]
@@ -1978,7 +1978,7 @@ function runTests() {
     t('籃球露天：建議文字「剛下過雨，地面可能濕滑」', adviceFor(bb({ past: 1 })), '剛下過雨，地面可能濕滑');
     t('籃球露天：covered 為 null 比照露天（濕滑 → 黃）', bb({ past: 1 }, null).status, 'yellow');
     t('籃球露天：降雨機率門檻與跑步相同（31% 黃、61% 紅）', `${bb({ rain: 31 }).status}|${bb({ rain: 61 }).status}|${bb({ rain: 30 }).status}`, 'yellow|red|green');
-    t('籃球露天：PM2.5、體感門檻與跑步相同', `${bb({ pm25: 15.5 }).status}|${bb({ pm25: 35.5 }).status}|${bb({ feels: 33.1 }).status}|${bb({ feels: 4.9 }).status}`, 'yellow|red|red|red');
+    t('籃球露天：PM2.5、體感門檻與跑步相同', `${bb({ pm25: 12.5 }).status}|${bb({ pm25: 30.5 }).status}|${bb({ feels: 33.1 }).status}|${bb({ feels: 4.9 }).status}`, 'yellow|red|red|red');
     t('籃球露天：紫外線門檻與跑步相同（8.0 紅）', bb({ uvi: 8 }).status, 'red');
     // 主因優先順序：PM2.5 > 降雨機率 > 地面濕滑 > 紫外線 > 體感溫度
     t('籃球優先順序：降雨黃＋濕滑黃 → 降雨', bb({ rain: 40, past: 1 }).primary.key, 'rain');
@@ -2424,18 +2424,19 @@ function runTests() {
       const nm = (id) => SPOTS.find((x) => x.id === id).name;
       if (state.dataMode === 'normal') {
         t('Mock 正常（慢跑）：紅燈只有青年公園', by('running', 'red'), '5');
-        t('Mock 正常（慢跑）：黃燈為大佳河濱公園、大稻埕碼頭', by('running', 'yellow'), '2,8');
-        t('Mock 正常（慢跑）：其餘 17 個點位綠燈', by('running', 'green').split(',').length, 17);
+        t('Mock 正常（慢跑）：黃燈為大佳河濱公園（紫外線）與公館水岸、大稻埕碼頭、百齡／洲美、臺大田徑場（PM2.5 12.5–30.4）', by('running', 'yellow'), '2,7,8,10,11');
+        t('Mock 正常（慢跑）：其餘 14 個點位綠燈', by('running', 'green').split(',').length, 14);
         const wetIds = visibleSpots('basketball').filter((x) => state.evaluations[x.id].primary && state.evaluations[x.id].primary.key === 'wet').map((x) => x.id).join();
         t('Mock 正常（籃球）：露天剛下過雨 → 黃燈、主因「地面濕滑」：彩虹、美堤、觀山', wetIds, '29,30,31');
         t('Mock 正常（籃球）：地面濕滑的建議文字', [29, 30, 31].every((id) => state.evaluations[id].status === 'yellow' && adviceFor(state.evaluations[id]) === '剛下過雨，地面可能濕滑'), true);
-        t('Mock 正常（籃球）：古亭、中正、華中河濱因西側 PM2.5 偏高 → 黃燈（主因 PM2.5）', [32, 33, 34].every((id) => state.evaluations[id].status === 'yellow' && state.evaluations[id].primary.key === 'pm25'), true);
-        t('Mock 正常（籃球）：青年公園籃球場（有遮雨棚）因 PM2.5 偏高紅燈', by('basketball', 'red'), '25');
-        t('Mock 正常（籃球）：其餘 7 個綠燈（含有遮雨棚的社子大橋下、新生高架橋下）', by('basketball', 'green'), '21,22,23,24,26,27,28');
+        t('Mock 正常（籃球）：古亭、中正河濱因西側 PM2.5 偏高 → 黃燈（主因 PM2.5）', [32, 33].every((id) => state.evaluations[id].status === 'yellow' && state.evaluations[id].primary.key === 'pm25'), true);
+        t('Mock 正常（籃球）：青年公園、華中河濱籃球場因 PM2.5 ≥ 30.5 紅燈', by('basketball', 'red'), '25,34');
+        t('Mock 正常（籃球）：PM2.5 黃燈（新生高架橋下、臺大新生、臺大中央、古亭、中正）加上地面濕滑黃燈共 8 個', by('basketball', 'yellow'), '22,26,27,29,30,31,32,33');
+        t('Mock 正常（籃球）：其餘 4 個綠燈（含有遮雨棚的社子大橋下）', by('basketball', 'green'), '21,23,24,28');
       } else if (state.dataMode === 'pollution') {
         t('Mock 高空汙（慢跑）：黃燈只有大佳河濱公園', by('running', 'yellow'), '2');
         t('Mock 高空汙（慢跑）：其餘 19 個點位紅燈', by('running', 'red').split(',').length, 19);
-        t('Mock 高空汙（籃球）：黃燈只有美堤（鄰近大佳東側的黃燈測站），其餘 13 個（含有遮雨棚）紅燈', `${by('basketball', 'yellow')}|${by('basketball', 'red').split(',').length}`, '30|13');
+        t('Mock 高空汙（籃球）：美堤 35.4 ≥ 30.5 已是紅燈，全部 14 個（含有遮雨棚）紅燈、沒有黃燈', `${by('basketball', 'yellow')}|${by('basketball', 'red').split(',').length}`, '|14');
         t('Mock 高空汙（籃球）：主因都是 PM2.5（有遮雨棚也一樣）', visibleSpots('basketball').every((x) => state.evaluations[x.id].primary.key === 'pm25'), true);
       } else {
         t('Mock 大雨曝曬（慢跑）：20 個點位全部紅燈', by('running', 'red').split(',').length, 20);
@@ -3157,7 +3158,7 @@ function runTests() {
     t('通知：降雨機率黃燈（31%）→ 通知', A({ rain: 31 }).items.map((x) => x.text).join(), '降雨機率高');
     t('通知：紫外線黃燈（5.1）→ 通知', A({ uvi: 5.1 }).items.map((x) => x.text).join(), '紫外線偏強');
     t('通知：紅燈也通知（PM2.5 40、降雨 80、UVI 9）', A({ pm25: 40, rain: 80, uvi: 9 }).items.length, 3);
-    t('通知：綠燈邊界不通知（PM2.5 15.4、降雨 30、UVI 5.0）', A({ pm25: 15.4, rain: 30, uvi: 5.0 }).items.length, 0);
+    t('通知：綠燈邊界不通知（PM2.5 12.4、降雨 30、UVI 5.0）', A({ pm25: 12.4, rain: 30, uvi: 5.0 }).items.length, 0);
     t('通知：體感溫度黃燈／紅燈不影響通知（全綠仍不通知）', [A({ feels: 31 }), A({ feels: 34 }), A({ feels: 4 })].every((a) => a.items.length === 0 && a.worst === 'green'), true);
     t('通知：體感溫度不會出現在通知內文', notifyBody('大安區', A({ pm25: 20, feels: 34 }).items), '大安區｜注意：PM2.5 偏高');
     t('通知：地面濕滑不納入（過去降雨 20 mm 不影響）', A({ past: 20 }).items.length, 0);
@@ -4333,9 +4334,9 @@ const HEAT_COLORS = { green: [16, 185, 129], yellow: [245, 158, 11], red: [239, 
 // 圖例只描述 PM2.5 濃度高低，不使用跑點燈號用語（適合出發／建議留意／不建議前往），
 // 避免「紅色不建議前往標記」壓在「適合出發」綠區上的矛盾。門檻與 classifyIndicator('pm25') 一致。
 const HEAT_LEGEND = [
-  { level: 'green',  text: 'PM2.5 低（≤ 15.4）' },
-  { level: 'yellow', text: 'PM2.5 中（15.5–35.4）' },
-  { level: 'red',    text: 'PM2.5 高（≥ 35.5）' },
+  { level: 'green',  text: 'PM2.5 低（≤ 12.4）' },
+  { level: 'yellow', text: 'PM2.5 中（12.5–30.4）' },
+  { level: 'red',    text: 'PM2.5 高（≥ 30.5）' },
 ];
 let heatGroup = null;   // L.layerGroup：色塊圖層 + 無資料斜線圖層（一起開關）
 let heatImg = null;     // 色塊 imageOverlay
