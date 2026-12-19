@@ -447,7 +447,8 @@ button { font: inherit; color: inherit; }
   .sheet-more { visibility: hidden; }
   #sheet.expanded .sheet-more { visibility: visible; }
   /* 展開時隱藏左下ⓘ＋版權行、右下定位鈕（Sheet 高時會與上方控制項重疊）；版權改由 Sheet 底部的常駐一行顯示 */
-  body.sheet-open .leaflet-bottom.leaflet-right, body.sheet-open .leaflet-bottom.leaflet-left { opacity: 0; pointer-events: none; }
+  /* visibility:hidden（不是只有 opacity／pointer-events:none——Leaflet 的控制項自己設了 pointer-events:auto，隱形的按鈕仍會攔截點擊，擋住上方的最愛／圖層鈕） */
+  body.sheet-open .leaflet-bottom.leaflet-right, body.sheet-open .leaflet-bottom.leaflet-left { visibility: hidden; }
   .sheet-credit { display: none; }
   #sheet.expanded .sheet-credit { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: sticky; bottom: 0; padding: 8px 16px;
                                   background: var(--surface); border-top: 1px solid var(--line); font: 12px/1.35 var(--font); color: var(--text); }
@@ -2486,6 +2487,30 @@ function runTests() {
       render();
     }
   }
+  // ---- Bottom Sheet 收合時內容捲回頂部（修正：展開後捲動再收合，收合的 Sheet 變空白）----
+  {
+    t('Sheet 收合：setSheet 收合時重設內容捲動位置', /resetSheetScroll\(\)/.test(setSheet.toString()), true);
+    t('Sheet 收合：收合狀態下的捲動會被拉回頂部（scroll 監聽）', /resetSheetScroll/.test(initSheet.toString()), true);
+    if (isNarrow() && state.data) {
+      const body = document.getElementById('sheetBody'), sh = document.getElementById('sheet');
+      const keep = { sheet: state.sheetExpanded, sel: state.selectedId, focus: state.cardFocus };
+      const metricsOk = () => { const sr = sh.getBoundingClientRect(), ms = [...sh.querySelectorAll('.metric')].map((m) => m.getBoundingClientRect()); return ms.length === 4 && ms.every((m) => m.top >= sr.top && m.bottom <= sr.bottom + 1); };
+      const scrolled = () => { setSheet(true); body.scrollTop = 400; return body.scrollTop > 0; };
+      try {
+        selectSpot(2, { pan: false });
+        t('Sheet 收合：展開後可以捲動（測試前提）', scrolled(), true);
+        setSheet(false);
+        t('Sheet 收合：setSheet(false) → 捲動位置歸零、顯示標題與四項數值', body.scrollTop === 0 && metricsOk(), true);
+        scrolled(); selectSpot(3, { pan: false });
+        t('Sheet 收合：展開並捲動後選另一個點位 → 收合、捲回頂部、顯示四項數值', !state.sheetExpanded && body.scrollTop === 0 && metricsOk(), true);
+        scrolled(); setSheet(!state.sheetExpanded);
+        t('Sheet 收合：點握把收合（toggle）→ 捲回頂部', !state.sheetExpanded && body.scrollTop === 0, true);
+      } finally {
+        body.scrollTop = 0;
+        setSheet(keep.sheet); state.selectedId = keep.sel; state.cardFocus = keep.focus; render();
+      }
+    }
+  }
   // ---- 手機版：我的最愛按鈕與清單（階段 G 提前完成；DOM 邏輯，不依賴視窗寬度）----
   if (state.data && state.dataMode !== 'live') {
     const realStore = favStore, realWarned = favWarned, keepSport = state.sport, keepPos = state.userPos, keepSheet = state.sheetExpanded;
@@ -2855,9 +2880,9 @@ function runTests() {
       setSheet(true);
       const sc = document.querySelector('#sheet .sheet-credit');
       t('版權：手機版 Sheet 展開時，Sheet 底部常駐同一行（兩者皆為連結、可見）', !!sc && getComputedStyle(sc).display !== 'none' && sc.textContent.includes('OpenStreetMap contributors') && sc.querySelectorAll('a').length === 2 && rc(sc).bottom <= rc($('sheet')).bottom + 1, true);
-      t('版權：手機版 Sheet 展開時，地圖層的ⓘ、版權行與定位鈕隱藏（避免與上方控制項重疊）', ['.leaflet-bottom.leaflet-left', '.leaflet-bottom.leaflet-right'].every((q) => getComputedStyle(document.querySelector(q)).opacity === '0'), true);
+      t('版權：手機版 Sheet 展開時，地圖層的ⓘ、版權行與定位鈕隱藏且不攔截點擊（visibility:hidden，避免擋住上方的按鈕）', ['#attrBtn', '#attrLine', 'button[aria-label="回到我的位置"]'].every((q) => getComputedStyle(document.querySelector(q)).visibility === 'hidden'), true);
       setSheet(false);
-      t('版權：Sheet 收合後底部那一行隱藏、地圖層的版權行恢復', getComputedStyle(document.querySelector('#sheet .sheet-credit')).display === 'none' && getComputedStyle(document.querySelector('.leaflet-bottom.leaflet-left')).opacity === '1', true);
+      t('版權：Sheet 收合後底部那一行隱藏、地圖層的版權行恢復', getComputedStyle(document.querySelector('#sheet .sheet-credit')).display === 'none' && getComputedStyle(document.querySelector('#attrBtn')).visibility === 'visible', true);
     }
     // 降雨時間滑桿不遮住按鈕與版權行
     if (state.data && state.dataMode !== 'live') {
@@ -3952,10 +3977,20 @@ function updateSheetOffset(h) {
   if (isNarrow()) root.setProperty('--sheet-offset', `${Math.round(h) + 12}px`); else root.removeProperty('--sheet-offset');
 }
 
-/** 展開 / 收合 Sheet */
+/**
+ * 收合時把 Sheet 內容捲回頂部：收合後 .sheet-body 是 overflow:hidden，仍會保留展開時捲動的位置，
+ * 於是收合後露出的是捲到下方的區段（空白），看不到標題、燈號與四項數值。
+ */
+function resetSheetScroll() {
+  const body = document.getElementById('sheetBody');
+  if (body && body.scrollTop !== 0) body.scrollTop = 0;
+}
+
+/** 展開 / 收合 Sheet（收合時一律把內容捲回頂部：拖曳、點握把、選點位、點最愛、版面切換都經過這裡） */
 function setSheet(expanded) {
   const sheet = document.getElementById('sheet');
   state.sheetExpanded = !!expanded;
+  if (!expanded) resetSheetScroll();
   if (expanded) closeMenus(); // 展開的 Sheet 會蓋住選單：先關閉
   sheet.style.height = '';
   sheet.classList.toggle('expanded', state.sheetExpanded);
@@ -3972,6 +4007,8 @@ function initSheet() {
   const handle = document.getElementById('sheetHandle');
   let startY = 0, startH = 0, h = 0, drag = false, moved = false;
   const max = () => window.innerHeight * 0.8;
+  // 收合狀態下內容不該有捲動位置（iPhone 的回彈捲動、程式捲動、焦點移動都可能讓它偏離）：一律拉回頂部
+  document.getElementById('sheetBody').addEventListener('scroll', () => { if (!state.sheetExpanded && !drag) resetSheetScroll(); }, { passive: true });
   handle.addEventListener('pointerdown', (e) => {
     closeMenus();
     drag = true; moved = false; startY = e.clientY; startH = sheet.offsetHeight; h = startH;
@@ -5611,7 +5648,7 @@ window.SafeAir = {
   SPOTS, SPORTS, setSport, visibleSpots, sportText, spotArea, loadSport, SPORT_KEY, buildMockWeather, CONFIG, PM25_SOURCES, state, getFavStore: () => favStore, createFavStore, validateFavName, haversine, selectSpot,
   idwEstimate, moenvAdapter, lassAdapter, cleanStations, refreshData, setDataMode, currentTaipeiHourKey,
   classifyIndicator, evaluate, adviceFor, runTests, contrastRatio,
-  sortInsertIndex, planPlaceWeather, openLayerFromMetric, fetchPlaceWeather, favWxCache, FAV_WX_BATCH, parseWeather, splitWeatherPoints, loadWeatherCombined, weatherPoints, setLayer, getLayer: () => layerMode, getRain: () => state.rain, parseRain, rainStateFrom, buildMockRain, rainInterp, rainLevel, rainAreaShare, RAIN_COLORS, pointInPolygon, TAIPEI_OUTLINE, districtOf, buildPickPlace, pickAt, createLongPressDetector, setMonitoring, testNotification, monitorCheck, notifyAssess, notifyBody, monitorTarget, scheduleMonitor, monitorTick, NOTIFY_TITLE, recommendSpots, selectSearchPlace, geocode, clearSelection, setHeatmap, getHeatStats: () => heatField && heatField.stats, getHeatField: () => heatField, heatValueAt, heatPixelAt, buildHeatField,
+  resetSheetScroll, sortInsertIndex, planPlaceWeather, openLayerFromMetric, fetchPlaceWeather, favWxCache, FAV_WX_BATCH, parseWeather, splitWeatherPoints, loadWeatherCombined, weatherPoints, setLayer, getLayer: () => layerMode, getRain: () => state.rain, parseRain, rainStateFrom, buildMockRain, rainInterp, rainLevel, rainAreaShare, RAIN_COLORS, pointInPolygon, TAIPEI_OUTLINE, districtOf, buildPickPlace, pickAt, createLongPressDetector, setMonitoring, testNotification, monitorCheck, notifyAssess, notifyBody, monitorTarget, scheduleMonitor, monitorTick, NOTIFY_TITLE, recommendSpots, selectSearchPlace, geocode, clearSelection, setHeatmap, getHeatStats: () => heatField && heatField.stats, getHeatField: () => heatField, heatValueAt, heatPixelAt, buildHeatField,
 };
 
 bootstrap();
