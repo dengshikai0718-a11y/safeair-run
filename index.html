@@ -1814,7 +1814,7 @@ const INDICATORS = [
  * 單項指標分級（純函式）。門檻：
  *   PM2.5（環境部 114 年 1 月起 AQI 分級）：≤ 12.4 綠｜> 12.4 且 < 30.5 黃｜≥ 30.5 紅
  *   降雨  ：≤ 30 綠  ｜> 30 且 ≤ 60 黃    ｜> 60 紅
- *   UVI   ：≤ 5.0 綠 ｜> 5.0 且 < 8.0 黃  ｜≥ 8.0 紅
+ *   UVI   ：< 6.0 綠 ｜6.0 ≤ UVI < 8.0 黃  ｜≥ 8.0 紅
  *   體感  ：10.0～30.0 綠｜5.0～< 10.0 或 > 30.0～33.0 黃｜< 5.0 或 > 33.0 紅
  * 回傳 'green' | 'yellow' | 'red'；數值缺失回傳 null。
  */
@@ -1823,7 +1823,7 @@ function classifyIndicator(key, v) {
   switch (key) {
     case 'pm25':  return v <= 12.4 ? 'green' : v < 30.5 ? 'yellow' : 'red';
     case 'rain':  return v <= 30 ? 'green' : v <= 60 ? 'yellow' : 'red';
-    case 'uvi':   return v <= 5.0 ? 'green' : v < 8.0 ? 'yellow' : 'red';
+    case 'uvi':   return v < 6.0 ? 'green' : v < 8.0 ? 'yellow' : 'red';
     case 'feels':
       if (v >= 10.0 && v <= 30.0) return 'green';
       if ((v >= 5.0 && v < 10.0) || (v > 30.0 && v <= 33.0)) return 'yellow';
@@ -1846,7 +1846,7 @@ const WET_INDICATOR = { key: 'wet', label: '地面濕滑', unit: 'mm', digits: 1
  *   - 慢跑（走路）：四項指標，與 ctx.covered 無關、不看 past（結果與階段 D 之前完全相同）。
  *   - 籃球：PM2.5 與體感溫度門檻相同。
  *       露天球場（covered 為 false 或 null）：降雨機率門檻相同；另加「地面濕滑」：past ≥ 0.5 mm → 至少黃燈（只有黃燈）。
- *       有遮雨棚（covered === true）：降雨機率、過去降雨、紫外線都不計入燈號（ignored），也不算資料缺失。
+ *       有遮雨棚（covered === true）：過去降雨、紫外線不計入燈號（ignored），也不算資料缺失；降雨機率 > 30% 為黃燈（上限黃燈，不會變紅）；PM2.5、體感溫度照原門檻。
  * 輸出：{
  *   status:  'green' | 'yellow' | 'red' | 'unknown'（計入燈號的項目全缺 → 資料不足）,
  *   levels:  { pm25, rain, uvi, feels[, wet] }（各單項燈號，缺值與不計入者為 null；wet 只在籃球露天球場出現）,
@@ -1861,7 +1861,7 @@ function evaluate(values, ctx = {}) {
   const sport = ctx.sport === 'basketball' ? 'basketball' : 'running';
   const covered = ctx.covered === true ? true : ctx.covered === false ? false : null;
   const sheltered = sport === 'basketball' && covered === true;
-  const ignored = sheltered ? ['rain', 'uvi', 'wet'] : [];
+  const ignored = sheltered ? ['uvi', 'wet'] : [];
   const keys = EVAL_ORDER.filter((k) => (k === 'wet' ? sport === 'basketball' : true));
   const levels = {}, missing = [], counted = [];
   let primary = null;
@@ -1869,7 +1869,8 @@ function evaluate(values, ctx = {}) {
     if (ignored.includes(key)) { if (key !== 'wet') levels[key] = null; continue; }
     counted.push(key);
     const v = values ? (key === 'wet' ? values.past : values[key]) : undefined;
-    const lv = key === 'wet' ? classifyWet(v) : classifyIndicator(key, v);
+    let lv = key === 'wet' ? classifyWet(v) : classifyIndicator(key, v);
+    if (sheltered && key === 'rain' && lv === 'red') lv = 'yellow'; // 有遮雨棚：降雨最高只到黃燈（提醒，不否決）
     levels[key] = lv;
     if (lv === null) { missing.push(key); continue; }
     // 嚴格大於：同燈號時保留順序中較前面（優先順序較高）的指標
@@ -1892,6 +1893,7 @@ const ADVICE = {
   pm25:  { yellow: 'PM2.5 略高，敏感族群建議降低強度或縮短時間', red: 'PM2.5 偏高，建議改至室內運動或換個跑點' },
   rain:  { yellow: '降雨機率偏高，建議攜帶輕便雨具或縮短路線',   red: '降雨機率高，建議改期或改至室內運動' },
   wet:   { yellow: '剛下過雨，地面可能濕滑' },
+  rain_sheltered: { yellow: '降雨中，有遮雨棚但可能飄雨或地面潮濕，請自行判斷' },
   uvi:   { yellow: '紫外線偏強，建議做好防曬或改在傍晚出發',     red: '紫外線過量，建議改在傍晚或清晨出發' },
   feels_hot:  { yellow: '體感偏熱，建議放慢配速並多補充水分',   red: '體感炎熱、有中暑風險，建議改在清晨或傍晚' },
   feels_cold: { yellow: '體感偏涼，建議充分暖身並加件薄外套',   red: '體感寒冷，建議做好保暖或改至室內運動' },
@@ -1899,7 +1901,7 @@ const ADVICE = {
 function adviceFor(ev) {
   if (!ev || ev.status === 'unknown') return '資料暫缺，暫時無法判斷是否適合出發';
   if (!ev.primary) return '各項指標良好，適合出發';
-  const k = ev.primary.key === 'feels' ? `feels_${ev.primary.direction}` : ev.primary.key;
+  const k = ev.primary.key === 'feels' ? `feels_${ev.primary.direction}` : (ev.primary.key === 'rain' && ev.sport === 'basketball' && ev.covered === true) ? 'rain_sheltered' : ev.primary.key;
   const text = ADVICE[k][ev.primary.level];
   return ev.sport === 'basketball' ? text.replace('跑點', '球場').replace('放慢配速', '放慢節奏') : text;
 }
@@ -1939,8 +1941,8 @@ function runTests() {
   // 降雨：30 / 31 / 60 / 61
   [[0, 'green'], [30, 'green'], [31, 'yellow'], [60, 'yellow'], [61, 'red'], [100, 'red']]
     .forEach(([v, e]) => t(`降雨 ${v}%`, L('rain', v), e));
-  // UVI：5.0 / 8.0
-  [[5.0, 'green'], [5.1, 'yellow'], [7.9, 'yellow'], [8.0, 'red']]
+  // UVI：5.9 / 6.0 / 7.9 / 8.0
+  [[0, 'green'], [5.9, 'green'], [6.0, 'yellow'], [7.9, 'yellow'], [8.0, 'red']]
     .forEach(([v, e]) => t(`UVI ${v}`, L('uvi', v), e));
   // 體感：5 / 10 / 30 / 33
   [[4.9, 'red'], [5, 'yellow'], [9.9, 'yellow'], [10, 'green'], [30, 'green'], [30.1, 'yellow'], [33, 'yellow'], [33.1, 'red'], [-3, 'red']]
@@ -1991,13 +1993,27 @@ function runTests() {
     t('籃球露天：全部缺 → 資料不足', evaluate({}, { sport: 'basketball', covered: false }).status, 'unknown');
     // 有遮雨棚：降雨機率、過去降雨、紫外線都不計入
     const sh = (v) => bb(v, true);
-    t('籃球有遮雨棚：降雨 100%、過去 20 mm、UVI 11 仍是綠燈', sh({ rain: 100, past: 20, uvi: 11 }).status, 'green');
-    t('籃球有遮雨棚：沒有主因', sh({ rain: 100, past: 20, uvi: 11 }).primary, null);
-    t('籃球有遮雨棚：不計入的項目 rain、uvi、wet', sh({}).ignored.join(), 'rain,uvi,wet');
-    t('籃球有遮雨棚：不計入的項目單項燈號為 null，且不算資料缺失', (() => { const e = sh({ rain: undefined, uvi: undefined, past: undefined }); return `${e.levels.rain}|${e.levels.uvi}|${e.missing.length}|${e.partial}|${e.status}`; })(), 'null|null|0|false|green');
+    t('籃球有遮雨棚：降雨 30% 不影響燈號、31% 起黃燈', `${sh({ rain: 30 }).status}|${sh({ rain: 31 }).status}`, 'green|yellow');
+    t('籃球有遮雨棚：降雨 60%、61%、100% 一律黃燈（上限黃燈，不會變紅）', `${sh({ rain: 60 }).status}|${sh({ rain: 61 }).status}|${sh({ rain: 100 }).status}`, 'yellow|yellow|yellow');
+    t('籃球有遮雨棚：降雨黃燈的主因是降雨機率、單項燈號為黃', (() => { const e = sh({ rain: 100 }); return `${e.primary.key}|${e.primary.level}|${e.levels.rain}`; })(), 'rain|yellow|yellow');
+    t('籃球有遮雨棚：降雨黃燈的建議文字', adviceFor(sh({ rain: 80 })), '降雨中，有遮雨棚但可能飄雨或地面潮濕，請自行判斷');
+    t('籃球有遮雨棚：降雨 10%、過去 20 mm、UVI 11 仍是綠燈（過去降雨、紫外線不計入）', sh({ rain: 10, past: 20, uvi: 11 }).status, 'green');
+    t('籃球有遮雨棚：沒有降雨時沒有主因', sh({ rain: 10, past: 20, uvi: 11 }).primary, null);
+    t('籃球有遮雨棚：降雨黃燈 + PM2.5 紅燈 → 紅燈、主因 PM2.5', (() => { const e = sh({ rain: 100, pm25: 40 }); return `${e.status}|${e.primary.key}`; })(), 'red|pm25');
+    t('籃球有遮雨棚：不計入的項目只有 uvi、wet', sh({}).ignored.join(), 'uvi,wet');
+    t('籃球有遮雨棚：降雨缺值 → 部分資料暫缺；不計入的紫外線、過去降雨缺值不算缺失', (() => { const e = sh({ rain: undefined, uvi: undefined, past: undefined }); return `${e.levels.rain}|${e.levels.uvi}|${e.missing.join()}|${e.partial}|${e.status}`; })(), 'null|null|rain|true|green');
+    t('慢跑：有遮雨棚設定不影響（降雨 100 仍紅、無降雨黃燈上限）', `${evaluate({ ...ok, rain: 100 }, { sport: 'running', covered: true }).status}`, 'red');
+    // 收合 Sheet 的燈號標籤：主因不在四格內（地面濕滑）時，標籤後加上原因；主因是四格之一時不加字
+    const chipOf = (ev) => { const d = document.createElement('div'); d.innerHTML = cardHtml({ title: 'x', sub: '', ev, reading: { pm25: 10, rain: 10, uvi: 3, feels: 24, past: 1 }, closable: false, ref: null }); return d.querySelector('.chip').textContent.trim(); };
+    t('標籤：地面濕滑黃燈 → 「建議留意・地面濕滑」', chipOf(bb({ past: 1 })), STATUS_META.yellow.label + '・地面濕滑');
+    t('標籤：主因是 PM2.5（四格之一）→ 不加原因', chipOf(bb({ pm25: 20 })), STATUS_META.yellow.label);
+    t('標籤：濕滑與 PM2.5 同為黃燈時主因為 PM2.5（優先順序）→ 不加原因', chipOf(bb({ pm25: 20, past: 1 })), STATUS_META.yellow.label);
+    t('標籤：全綠不加原因', chipOf(bb({})), STATUS_META.green.label);
+    t('標籤：有遮雨棚、降雨黃燈（主因 rain 是四格之一）→ 不加原因', chipOf(sh({ rain: 80 })), STATUS_META.yellow.label);
+    t('標籤：原因文字放在標籤（.chip）內，不另外增加一行（.chip 在收合時常駐顯示）', (() => { const d = document.createElement('div'); d.innerHTML = cardHtml({ title: 'x', sub: '', ev: bb({ past: 1 }), reading: { pm25: 10, rain: 10, uvi: 3, feels: 24, past: 1 }, closable: false, ref: null }); return !!d.querySelector('.chip .chip-reason') && d.querySelectorAll('.chip').length === 1; })(), true);
     t('籃球有遮雨棚：PM2.5 紅仍紅', sh({ rain: 0, pm25: 40 }).status, 'red');
     t('籃球有遮雨棚：體感過熱仍黃', sh({ feels: 31 }).status, 'yellow');
-    t('籃球有遮雨棚：計入燈號的項目（PM2.5、體感）全缺 → 資料不足', evaluate({ rain: 10, uvi: 3, past: 0 }, { sport: 'basketball', covered: true }).status, 'unknown');
+    t('籃球有遮雨棚：計入燈號的項目（PM2.5、降雨、體感）全缺 → 資料不足', evaluate({ uvi: 3, past: 0 }, { sport: 'basketball', covered: true }).status, 'unknown');
     t('籃球有遮雨棚：只缺 PM2.5 → 部分資料暫缺', evaluate({ rain: 10, uvi: 3, feels: 24, past: 0 }, { sport: 'basketball', covered: true }).partial, true);
     t('籃球有遮雨棚：評估結果記錄運動與遮雨', (() => { const e = sh({}); return `${e.sport}|${e.covered}`; })(), 'basketball|true');
     t('籃球建議文字用「球場」不是「跑點」', adviceFor(bb({ pm25: 40 })).includes('球場') && !adviceFor(bb({ pm25: 40 })).includes('跑點'), true);
@@ -2441,12 +2457,13 @@ function runTests() {
       } else {
         t('Mock 大雨曝曬（慢跑）：20 個點位全部紅燈', by('running', 'red').split(',').length, 20);
         t('Mock 大雨曝曬：大佳、花博因降雨 > 60% 紅燈', [2, 4].every((id) => state.readings[id].rain > 60 && state.readings[id].uvi <= 3), true);
-        t('Mock 大雨曝曬（籃球）：有遮雨棚的社子大橋下、新生高架橋下仍是綠燈；青年公園籃球場因 PM2.5 偏高（24.5）黃燈', `${by('basketball', 'green')}|${by('basketball', 'yellow')}`, '21,22|25');
+        t('Mock 大雨曝曬（籃球）：有遮雨棚的社子大橋下、新生高架橋下因降雨 > 30% 黃燈；青年公園籃球場因 PM2.5 偏高（24.5）黃燈；沒有綠燈', `${by('basketball', 'green')}|${by('basketball', 'yellow')}`, '|21,22,25');
         t('Mock 大雨曝曬（籃球）：露天 11 個球場全部紅燈', by('basketball', 'red').split(',').length, 11);
         const g = state.readings[22], e = state.evaluations[22];
-        t(`Mock 大雨曝曬：${nm(22)}（有遮雨棚）降雨約 ${g.rain}%、過去 ${g.past} mm、UVI ${g.uvi} 仍是綠燈`, g.rain > 30 && g.rain <= 60 && g.past >= 1 && g.uvi >= 8 && e.status === 'green' && !e.primary, true);
+        t(`Mock 大雨曝曬：${nm(22)}（有遮雨棚）降雨約 ${g.rain}%、過去 ${g.past} mm、UVI ${g.uvi} 是黃燈（降雨提醒；過去降雨、紫外線不計入）`, g.rain > 30 && g.rain <= 60 && g.past >= 1 && g.uvi >= 8 && e.status === 'yellow' && e.primary.key === 'rain' && adviceFor(e) === '降雨中，有遮雨棚但可能飄雨或地面潮濕，請自行判斷', true);
+        t('Mock 大雨曝曬：社子大橋下（有遮雨棚）降雨 > 30% → 黃燈', state.readings[21].rain > 30 && state.evaluations[21].status === 'yellow', true);
         t('Mock 大雨曝曬：同樣的天氣若為露天（例如新生公園籃球場）是紅燈', evaluate(g, { sport: 'basketball', covered: false }).status, 'red');
-        t('Mock 大雨曝曬：天氣數值相同但有遮雨棚 → 資訊卡註明「不受降雨／日曬影響」', (() => { const keepSel = [state.selectedId, state.cardFocus]; const kp = state.sport; setSport('basketball'); selectSpot(22, { pan: false }); const txt = document.querySelector('.js-card').textContent; setSport(kp); state.selectedId = keepSel[0]; state.cardFocus = keepSel[1]; render(); return txt.includes('有遮雨棚，不受降雨影響') && txt.includes('有遮蔽，不受日曬影響'); })(), true);
+        t('Mock 大雨曝曬：天氣數值相同但有遮雨棚 → 資訊卡註明「不受日曬影響」，降雨格顯示黃燈圓點、不再標示「不計入」', (() => { const keepSel = [state.selectedId, state.cardFocus]; const kp = state.sport; setSport('basketball'); selectSpot(22, { pan: false }); const txt = document.querySelector('.js-card').textContent; const c1 = document.querySelector('.js-card'); const okCard = !txt.includes('不受降雨影響') && txt.includes('有遮蔽，不受日曬影響'); setSport(kp); state.selectedId = keepSel[0]; state.cardFocus = keepSel[1]; render(); return okCard; })(), true);
       }
       t('Mock：籃球場的降雨機率、紫外線、體感、過去降雨都是數值', visibleSpots('basketball').every((x) => ['rain', 'uvi', 'feels', 'past'].every((k) => typeof state.readings[x.id][k] === 'number')), true);
     }
@@ -2478,8 +2495,8 @@ function runTests() {
       t('籃球模式：臺大中央若是黃燈，不會推薦同樣黃燈的臺大新生（只推薦嚴格較佳者）', recommendSpots(ntuC.lat, ntuC.lng, 'yellow', 27, 'spot').every((x) => x.status === 'green'), true);
       selectSpot(21, { pan: false });
       const card = document.querySelector('.js-card').textContent;
-      t('資訊卡：有遮雨棚的球場顯示「有遮雨棚」與「不受降雨／日曬影響」', card.includes('有遮雨棚') && card.includes('有遮雨棚，不受降雨影響') && card.includes('有遮蔽，不受日曬影響'), true);
-      t('資訊卡：降雨、紫外線格標示「不計入」且仍顯示數值', (() => { const c0 = document.querySelector('.js-card'); return c0.querySelectorAll('.metric.is-ignored').length === 2 && [...c0.querySelectorAll('.metric.is-ignored .m-val')].every((el) => /\d/.test(el.textContent)); })(), true);
+      t('資訊卡：有遮雨棚的球場顯示「有遮雨棚」與「不受日曬影響」（降雨不再註明不受影響）', card.includes('有遮雨棚') && !card.includes('不受降雨影響') && card.includes('有遮蔽，不受日曬影響'), true);
+      t('資訊卡：只有紫外線格標示「不計入」且仍顯示數值；降雨機率格顯示燈號圓點', (() => { const c0 = document.querySelector('.js-card'); const ig = c0.querySelectorAll('.metric.is-ignored'); const rainCell = [...c0.querySelectorAll('.metric')].find((m) => m.textContent.includes('降雨機率')); return ig.length === 1 && ig[0].textContent.includes('紫外線') && /\d/.test(ig[0].querySelector('.m-val').textContent) && !rainCell.classList.contains('is-ignored') && !rainCell.querySelector('.m-ign'); })(), true);
       t('資訊卡：籃球顯示「過去 3 小時降雨（模式估計）」', /過去 3 小時降雨\s*[\d.—]+\s*(mm)?（模式估計）/.test(card), true);
       t('資訊卡：顯示場域特色', card.includes(court.desc), true);
       t('資訊卡：副標為「臺北市士林區・球場」', document.querySelector('.js-card .card-sub').textContent, '臺北市士林區・球場');
@@ -3156,7 +3173,7 @@ function runTests() {
     t('通知：三項皆綠燈 → 不通知', `${A({}).worst}|${A({}).items.length}|${notifyBody('大安區', A({}).items)}`, 'green|0|null');
     t('通知：PM2.5 黃燈 → 通知', A({ pm25: 20 }).items.map((x) => x.text).join(), 'PM2.5 偏高');
     t('通知：降雨機率黃燈（31%）→ 通知', A({ rain: 31 }).items.map((x) => x.text).join(), '降雨機率高');
-    t('通知：紫外線黃燈（5.1）→ 通知', A({ uvi: 5.1 }).items.map((x) => x.text).join(), '紫外線偏強');
+    t('通知：紫外線黃燈（6.0）→ 通知；5.9 不通知', `${A({ uvi: 6.0 }).items.map((x) => x.text).join()}|${A({ uvi: 5.9 }).items.length}`, '紫外線偏強|0');
     t('通知：紅燈也通知（PM2.5 40、降雨 80、UVI 9）', A({ pm25: 40, rain: 80, uvi: 9 }).items.length, 3);
     t('通知：綠燈邊界不通知（PM2.5 12.4、降雨 30、UVI 5.0）', A({ pm25: 12.4, rain: 30, uvi: 5.0 }).items.length, 0);
     t('通知：體感溫度黃燈／紅燈不影響通知（全綠仍不通知）', [A({ feels: 31 }), A({ feels: 34 }), A({ feels: 4 })].every((a) => a.items.length === 0 && a.worst === 'green'), true);
@@ -3776,6 +3793,14 @@ function pastRainHtml(ev, reading) {
 /** 有熱力圖的指標 → 對應的圖層（資訊卡的格子可點）；紫外線、體感溫度沒有 */
 const METRIC_LAYER = { pm25: 'pm25', rain: 'rain' };
 
+/** 主因不在四格數值內（目前只有「地面濕滑」）時，燈號標籤後面補上原因，例如「建議留意・地面濕滑」；主因是四格之一時不加字 */
+function offGridReason(ev) {
+  if (!ev || !ev.primary || ev.status === 'unknown') return '';
+  const k = ev.primary.key;
+  if (INDICATORS.some((i) => i.key === k)) return '';
+  return `<span class="chip-reason">・${escapeHtml(WET_INDICATOR.label)}</span>`;
+}
+
 /** 單項指標格：標籤＋燈號圓點、數值（缺值顯示「—」） */
 function metricHtml(ind, reading, ev) {
   const v = reading ? reading[ind.key] : null;
@@ -3806,7 +3831,6 @@ function cardHtml({ title, sub, ev, reading, closable, ref, actions = '', below 
   const est = reading && reading.pmEstimate;
   if (est && !est.nearby) notes.push(`${CONFIG.IDW.nearLabelM / 1000} 公里內無測站，數值以較遠測站推估`);
   if (est && est.nearest && est.nearest.pmFrom === 'avg') notes.push('PM2.5 使用移動平均值（最近測站暫缺即時值）');
-  if (ev.ignored && ev.ignored.includes('rain')) notes.push('有遮雨棚，不受降雨影響');
   if (ev.ignored && ev.ignored.includes('uvi')) notes.push('有遮蔽，不受日曬影響');
   const src = getSourceStatus();
   return `<article class="card ${meta.cls}" aria-label="${escapeHtml(title)}環境狀態">
@@ -3816,7 +3840,7 @@ function cardHtml({ title, sub, ev, reading, closable, ref, actions = '', below 
       <div class="card-actions">${actions}${closable ? `<button type="button" class="card-close" data-action="clear-selection" aria-label="取消選取，改看目前位置">${iconSvg('i-x')}</button>` : ''}</div>
     </div>
     ${below}
-    <span class="chip">${iconSvg(meta.icon)}${meta.label}</span>
+    <span class="chip">${iconSvg(meta.icon)}<span class="chip-text">${meta.label}${offGridReason(ev)}</span></span>
     <p class="card-advice">${escapeHtml(adviceFor(ev))}</p>
     <div class="metrics">${INDICATORS.map((ind) => metricHtml(ind, reading, ev)).join('')}</div>
     ${pastRainHtml(ev, reading)}
@@ -4576,7 +4600,10 @@ function mockRainValue(scenario, lat, lng, t) {
   if (scenario === 'storm') {
     const dKm = Math.hypot((lat - 25.0724) * 110.95, (lng - 121.5362) * 100.8);
     const peak = Math.max(18, 88 - 5.6 * t);
-    return clamp(15 + (peak - 15) * Math.exp(-(dKm * dKm) / (2 * 2.3 * 2.3)));
+    // 社子大橋一帶另有一小塊雨區（約 40%，隨時間減弱）：讓有遮雨棚的社子大橋下球場也出現「降雨中」黃燈提醒
+    const dK2 = Math.hypot((lat - 25.1109) * 110.95, (lng - 121.4949) * 100.8);
+    const cell = 26 * Math.exp(-(dK2 * dK2) / (2 * 1.8 * 1.8)) * Math.max(0, 1 - t / 14);
+    return clamp(15 + (peak - 15) * Math.exp(-(dKm * dKm) / (2 * 2.3 * 2.3)) + cell);
   }
   if (scenario === 'pollution') return clamp(3 + 5 * (lat - 24.95) / 0.26);
   const dKm = Math.hypot((lat - 25.16) * 110.95, (lng - 121.54) * 100.8);
