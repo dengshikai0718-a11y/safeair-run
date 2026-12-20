@@ -1421,12 +1421,12 @@ function parseWeather(json, now = new Date()) {
   return { ok: true, hourKey, fetchedAt, hours: json.hours.slice(idx), idx, byId, series };
 }
 
-/** 分配查詢對象（純函式）：檔案有的點位直接採用；其餘（非點位地點、檔案缺少的點位）列入 need 由瀏覽器查詢 */
-function splitWeatherPoints(points, file) {
+/** 分配查詢對象（純函式）：預設檔案有的點位直接採用，其餘列入 need 由瀏覽器查詢；liveFirst 時全部列入 need（檔案只當備援，見 loadWeatherCombined） */
+function splitWeatherPoints(points, file, { liveFirst = false } = {}) {
   const byKey = {}, need = [];
   let fromFile = 0;
   for (const p of points) {
-    const v = p.spotId !== undefined && file && file.ok ? file.byId[p.spotId] : null;
+    const v = !liveFirst && p.spotId !== undefined && file && file.ok ? file.byId[p.spotId] : null;
     if (v) { byKey[p.key] = v; fromFile++; } else need.push(p);
   }
   return { byKey, need, fromFile, missingSpots: need.filter((p) => p.spotId !== undefined).length };
@@ -1434,10 +1434,12 @@ function splitWeatherPoints(points, file) {
 
 /**
  * 即時氣象（階段 D+）：
- * 1. 讀 data/weather.json（Actions 預先抓取）取得所有點位的天氣；
- * 2. 瀏覽器只為「目前位置、搜尋地點、地圖選點、自選最愛」＋檔案缺少的點位查詢 Open-Meteo（沒有就不發請求）；
- * 3. 退回規則：點位（檔案缺的部分）即時查詢也失敗 → 丟出錯誤，由 refreshData 改用「正常」Mock（同以前）；
- *    只有非點位地點查詢失敗 → 那些地點的天氣為缺值（資訊卡標示「部分資料暫缺」），點位照常使用檔案。
+ * 1. 所有地點（內建點位＋目前位置、搜尋地點、地圖選點、自選最愛）在同一次請求、同一個整點、同一組參數向 Open-Meteo 查詢，
+ *    並以台北整點為單位快取（同一小時不重複查）→ 內建點與自訂點在同一地點得到相同的數值（修正：預先抓取的檔案是 1–3 小時前的預報，
+ *    降雨機率會隨模式更新而變，導致 0.7 km 外的兩個點一綠一黃）；
+ * 2. data/weather.json（Actions 預先抓取）只當備援：內建點位的即時查詢失敗（例如 Open-Meteo 額度用完）時才採用檔案的值；
+ * 3. 退回規則：點位即時查詢失敗且檔案也沒有該點位 → 丟出錯誤，由 refreshData 改用「正常」Mock（同以前）；
+ *    只有非點位地點查詢失敗 → 那些地點的天氣為缺值（資訊卡標示「部分資料暫缺」）。
  * fetchFile / fetchLive 可注入（測試用）。
  */
 async function loadWeatherCombined(points, now = new Date(),
@@ -1445,20 +1447,28 @@ async function loadWeatherCombined(points, now = new Date(),
   let file = null, fileReason = null;
   try { file = parseWeather(await fetchFile(), now); if (!file.ok) { fileReason = file.reason; file = null; } }
   catch (e) { fileReason = (e && e.code) || 'network'; }
-  const { byKey, need, fromFile, missingSpots } = splitWeatherPoints(points, file);
+  const { byKey, need, fromFile, missingSpots } = splitWeatherPoints(points, file, { liveFirst: true });
   const notes = [];
-  let liveCount = 0;
+  let liveCount = 0, fallbackSpots = 0;
   if (need.length) {
     const r = await fetchPlaceWeather(need, { fetchLive, cache, now });
     Object.assign(byKey, r.byKey);
     liveCount = r.fetched;
+    // 內建點位即時查詢失敗 → 改用預先抓取的檔案（若有）；檔案也沒有才視為失敗
+    const stillFailed = [];
+    for (const p of r.failed) {
+      const v = p.spotId !== undefined && file ? file.byId[p.spotId] : null;
+      if (v) { byKey[p.key] = v; fallbackSpots++; } else stillFailed.push(p);
+    }
+    if (fallbackSpots) notes.push(`內建點位的即時氣象查詢失敗（${describeFailure('Open-Meteo', r.error)}），改用預先抓取的資料（可能與即時查詢的自訂地點略有差異）`);
+    r.failed = stillFailed;
     if (r.failed.length) {
       if (r.failed.some((p) => p.spotId !== undefined)) throw r.error; // 點位也拿不到 → 整體改用 Mock（refreshData 處理）
       notes.push(`目前位置／搜尋地點／自選最愛的即時氣象查詢失敗（${describeFailure('Open-Meteo', r.error)}），這些地點顯示「部分資料暫缺」`);
     }
   }
   return { mode: 'live', sourceName: 'Open-Meteo', byKey, hourKey: currentTaipeiHourKey(now),
-           file: file ? { fetchedAt: file.fetchedAt, spots: fromFile } : null, fileReason, liveCount, cached: need.length - liveCount, missingSpots, notes };
+           file: file ? { fetchedAt: file.fetchedAt, spots: fromFile } : null, fileReason, liveCount, cached: need.length - liveCount, missingSpots, fallbackSpots, notes };
 }
 
 /**
@@ -1475,7 +1485,7 @@ const favWxCache = new Map(); // key（fav-<id>）→ { hourKey, value }
 function planPlaceWeather(points, cache, hourKey, batch = FAV_WX_BATCH) {
   const byKey = {}, todo = [];
   for (const p of points) {
-    const c = p.key.startsWith('fav-') ? cache.get(p.key) : null;
+    const c = p.key.startsWith('fav-') || p.key.startsWith('spot-') ? cache.get(p.key) : null;
     if (c && c.hourKey === hourKey) byKey[p.key] = c.value; else todo.push(p);
   }
   const batches = [];
@@ -1493,7 +1503,7 @@ async function fetchPlaceWeather(points, { fetchLive = loadWeatherLive, cache = 
       fetched += chunk.length;
       for (const p of chunk) {
         byKey[p.key] = res[p.key];
-        if (p.key.startsWith('fav-') && res[p.key]) cache.set(p.key, { hourKey, value: res[p.key] });
+        if ((p.key.startsWith('fav-') || p.key.startsWith('spot-')) && res[p.key]) cache.set(p.key, { hourKey, value: res[p.key] });
       }
     } catch (e) {
       error = e; failed.push(...chunk);
@@ -1667,10 +1677,9 @@ function getSourceStatus() {
   reasons.push('降雨：Open-Meteo（open-meteo.com）氣象預報，CC BY 4.0');
   if (d.wx.mode === 'live') {
     const w = d.wx;
-    reasons.push(w.file
-      ? `點位天氣：Open-Meteo（GitHub Actions 每小時預先抓取，資料時間 ${formatTaipei(w.file.fetchedAt)}，${w.hourKey.slice(11)} 整點預報）`
-      : `點位天氣：預先抓取的檔案${WEATHER_FILE_REASON[w.fileReason] || '無法讀取'}，改由瀏覽器即時查詢 Open-Meteo（${w.hourKey.slice(11)} 整點預報）`);
-    if (w.file && w.missingSpots) reasons.push(`另有 ${w.missingSpots} 個點位不在預先抓取的檔案中，改由瀏覽器即時查詢`);
+    reasons.push(w.fallbackSpots
+      ? `點位天氣：Open-Meteo 即時查詢失敗，改用預先抓取的資料（GitHub Actions，資料時間 ${formatTaipei(w.file.fetchedAt)}，${w.hourKey.slice(11)} 整點預報）`
+      : `點位天氣：瀏覽器即時查詢 Open-Meteo（內建點位與自訂地點同一次查詢，${w.hourKey.slice(11)} 整點預報，每小時更新；預先抓取的檔案${w.file ? '作為備援' : (WEATHER_FILE_REASON[w.fileReason] || '無法讀取')}）`);
     reasons.push(...(w.notes || []));
   } else {
     reasons.push(`氣象：${d.wx.reasons.join('；')}，目前為展示數據`);
@@ -3186,6 +3195,17 @@ function runTests() {
     const sMiss = splitWeatherPoints(pts, pm);
     t('瀏覽器查詢對象：檔案缺的點位也查', sMiss.need.map((p) => p.key).join(), 'spot-1,spot-21,user,search,fav-a');
     t('瀏覽器查詢對象：檔案不可用 → 全部查', splitWeatherPoints(pts, { ok: false }).need.length, pts.length);
+    // 內建點與自訂點一致：全部走同一次即時查詢，檔案只當備援
+    const sLive = splitWeatherPoints(pts, ok, { liveFirst: true });
+    t('即時優先：所有地點（內建點位＋自訂）都列入瀏覽器查詢，不直接採用檔案', `${sLive.need.length}|${sLive.fromFile}|${Object.keys(sLive.byKey).length}`, `${pts.length}|0|0`);
+    t('即時優先：預設（不指定）仍是檔案優先，行為不變', splitWeatherPoints(pts, ok).fromFile, SPOTS.length);
+    const wxH = '2026-12-20T19:00', wxCache = new Map();
+    wxCache.set('spot-13', { hourKey: wxH, value: { rain: 35, uvi: 0, feels: 12.6, past: 0 } });
+    wxCache.set('fav-a', { hourKey: wxH, value: { rain: 35, uvi: 0, feels: 12.6, past: 0 } });
+    wxCache.set('spot-4', { hourKey: '2026-12-20T18:00', value: { rain: 1, uvi: 0, feels: 1, past: 0 } });
+    const wxPlan = planPlaceWeather(pts, wxCache, wxH);
+    t('即時優先：內建點位與自訂最愛同樣每小時快取（同一整點取快取、舊整點重查）', `${Object.keys(wxPlan.byKey).sort().join()}|${wxPlan.batches.flat().length}`, `fav-a,spot-13|${pts.length - 2}`);
+    t('即時優先：同一地點、同一整點，內建點與自訂點取得相同的值', JSON.stringify(wxPlan.byKey['spot-13']) === JSON.stringify(wxPlan.byKey['fav-a']), true);
     t('Mock 情境不讀 weather.json', state.dataMode === 'live' || !performance.getEntriesByType('resource').some((e) => e.name.includes('weather.json')), true);
     t('Mock 情境不查 Open-Meteo', state.dataMode === 'live' || !performance.getEntriesByType('resource').some((e) => e.name.includes('open-meteo')), true);
   }
