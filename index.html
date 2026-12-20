@@ -160,9 +160,11 @@ button { font: inherit; color: inherit; }
    §S4 窄螢幕頂部懸浮列（第 5 階段改為搜尋欄）
    ===================================================================== */
 #mobileTop {
-  position: absolute; z-index: 1000; top: calc(12px + env(safe-area-inset-top)); left: 12px; right: 12px;
+  position: absolute; z-index: 1250; top: calc(12px + env(safe-area-inset-top)); left: 12px; right: 12px; /* 高於所有浮動按鈕（#heatCtl 1010 等），搜尋下拉不會被蓋住；低於設定選單 1300、提醒 1400 */
   display: flex; align-items: center; gap: 8px;
 }
+/* 搜尋中（手機）：隱藏搜尋欄下方的浮動按鈕（我的最愛、運動模式、圖層），設定鈕維持顯示 */
+#mapWrap.is-searching #favCtl, #mapWrap.is-searching #heatCtl .ctl-row { display: none; }
 #mobileTop .search { flex: 1; min-width: 0; }
 .top-btn { width: 48px; height: 48px; flex: none; border: 0; border-radius: 50%; background: var(--surface);
            color: var(--text); box-shadow: var(--shadow); display: grid; place-items: center; cursor: pointer; }
@@ -3206,6 +3208,32 @@ function runTests() {
     const wxPlan = planPlaceWeather(pts, wxCache, wxH);
     t('即時優先：內建點位與自訂最愛同樣每小時快取（同一整點取快取、舊整點重查）', `${Object.keys(wxPlan.byKey).sort().join()}|${wxPlan.batches.flat().length}`, `fav-a,spot-13|${pts.length - 2}`);
     t('即時優先：同一地點、同一整點，內建點與自訂點取得相同的值', JSON.stringify(wxPlan.byKey['spot-13']) === JSON.stringify(wxPlan.byKey['fav-a']), true);
+    // 手機搜尋：搜尋中隱藏浮動按鈕（我的最愛、運動模式、圖層），設定鈕維持；結束後恢復
+    {
+      const mw = document.getElementById('mapWrap'), mi = document.querySelector('[data-search="mobile"] input'), ml = document.getElementById('searchList-mobile');
+      const vis = (id) => document.getElementById(id).getClientRects().length > 0; // 祖先 display:none 時為 false
+      const narrowNow = !!window.matchMedia && window.matchMedia('(max-width: 767.98px)').matches;
+      const fire = (type) => mi.dispatchEvent(new Event(type));
+      const keepIn = mi.value; mi.value = '';
+      const sportWasOpen = !document.getElementById('sportMenu').hidden;
+      t('搜尋：一開始沒有「搜尋中」狀態', mw.classList.contains('is-searching'), false);
+      openMenu('sport', true); openMenu('layer', true);
+      fire('focus');
+      t('搜尋：取得焦點 → 進入搜尋中，並關閉運動模式與圖層選單', `${mw.classList.contains('is-searching')}|${document.getElementById('sportMenu').hidden}|${document.getElementById('layerMenu').hidden}`, 'true|true|true');
+      if (narrowNow) t('搜尋（手機）：我的最愛、運動模式、圖層按鈕隱藏，設定鈕仍顯示', `${vis('favCtl')}|${vis('sportBtn')}|${vis('heatBtn')}|${vis('settingsBtn')}`, 'false|false|false|true');
+      mi.value = '45'; fire('input');
+      t('搜尋：輸入文字 → 下拉開啟、仍在搜尋中', `${!ml.hidden}|${mw.classList.contains('is-searching')}`, 'true|true');
+      t('搜尋：下拉選單層級高於所有浮動按鈕', Number(getComputedStyle(document.getElementById('mobileTop')).zIndex) > Number(getComputedStyle(document.getElementById('heatCtl')).zIndex), true);
+      if (narrowNow) t('搜尋（手機）：下拉選單與按鈕不重疊（按鈕隱藏）', vis('favCtl') || vis('sportBtn') || vis('heatBtn'), false);
+      mi.value = ''; fire('input');
+      t('搜尋：清除文字 → 下拉關閉、按鈕恢復', `${ml.hidden}|${mw.classList.contains('is-searching')}`, 'true|false');
+      if (narrowNow) t('搜尋（手機）：清除文字後按鈕恢復顯示', `${vis('favCtl')}|${vis('sportBtn')}|${vis('heatBtn')}`, 'true|true|true');
+      fire('focus'); mi.value = '45'; fire('input'); closeSearchLists();
+      t('搜尋：點地圖／選取項目（下拉關閉）→ 恢復', mw.classList.contains('is-searching'), false);
+      fire('focus'); fire('blur');
+      t('搜尋：失焦（返回）→ 恢復', mw.classList.contains('is-searching'), false);
+      mi.value = keepIn; closeSearchLists(); closeMenus(); if (sportWasOpen) openMenu('sport', true);
+    }
     t('Mock 情境不讀 weather.json', state.dataMode === 'live' || !performance.getEntriesByType('resource').some((e) => e.name.includes('weather.json')), true);
     t('Mock 情境不查 Open-Meteo', state.dataMode === 'live' || !performance.getEntriesByType('resource').some((e) => e.name.includes('open-meteo')), true);
   }
@@ -4168,7 +4196,10 @@ function initSearch(root) {
   let active = -1;
   let seq = 0;          // 查詢序號：輸入改變或重新查詢時，舊結果作廢
 
-  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); active = -1; };
+  // 手機搜尋欄：搜尋中（取得焦點、下拉開啟或有輸入文字）隱藏浮動按鈕；結束（選取、清除文字、點地圖、返回／失焦）後恢復
+  const mobile = root.dataset.search === 'mobile';
+  const setSearching = (on) => { if (mobile) document.getElementById('mapWrap').classList.toggle('is-searching', on); };
+  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); active = -1; setSearching(false); };
   searchClosers.push(close);
   const selectable = (i) => rows[i] && rows[i].type !== 'msg';
   const paint = () => {
@@ -4188,6 +4219,7 @@ function initSearch(root) {
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
     active = -1;
+    setSearching(true);
   };
   /** 本機比對（純本機，不送出任何請求）＋「搜尋地點」列 */
   const update = () => {
@@ -4227,7 +4259,8 @@ function initSearch(root) {
   };
 
   input.addEventListener('input', update);
-  input.addEventListener('focus', () => { closeMenus(); if (list.hidden) update(); });
+  input.addEventListener('focus', () => { closeMenus(); if (list.hidden) update(); setSearching(true); }); // 開始搜尋先關閉運動模式／圖層／最愛選單，再隱藏按鈕
+  input.addEventListener('blur', () => setSearching(false));
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (list.hidden) update();
