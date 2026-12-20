@@ -1838,24 +1838,25 @@ function classifyIndicator(key, v) {
   }
 }
 
-/** 地面濕滑門檻：過去 3 小時降雨量 ≥ 0.5 mm（見 README「籃球專屬判定」）；只用於籃球的露天球場，最高為黃燈 */
-const WET_MM = 0.5;
-/** 燈號判定時的項目順序（同燈號時的主因優先順序）：PM2.5 > 降雨機率 > 地面濕滑（僅籃球露天）> 紫外線 > 體感溫度 */
+/** 地面濕滑門檻：過去 3 小時降雨量（mm）達門檻 → 至少黃燈（最高黃燈）。籃球 0.5 mm；慢跑（走路）2 mm（見 README「地面濕滑」） */
+const WET_MM_BY_SPORT = { basketball: 0.5, running: 2 };
+const WET_MM = WET_MM_BY_SPORT.basketball;
+/** 燈號判定時的項目順序（同燈號時的主因優先順序）：PM2.5 > 降雨機率 > 地面濕滑 > 紫外線 > 體感溫度 */
 const EVAL_ORDER = ['pm25', 'rain', 'wet', 'uvi', 'feels'];
 const WET_INDICATOR = { key: 'wet', label: '地面濕滑', unit: 'mm', digits: 1 };
 
 /**
  * 總體判定（純函式，方便測試）。
- * 輸入：values { pm25, rain, uvi, feels, past }（缺值為 null / undefined；past＝過去 3 小時降雨量 mm，僅籃球使用）
+ * 輸入：values { pm25, rain, uvi, feels, past }（缺值為 null / undefined；past＝過去 3 小時降雨量 mm，用於地面濕滑；門檻慢跑 2 mm、籃球 0.5 mm）
  *       ctx { sport: 'running' | 'basketball'（預設 running）, covered: true | false | null（預設 null）}
  * 規則：
- *   - 慢跑（走路）：四項指標，與 ctx.covered 無關、不看 past（結果與階段 D 之前完全相同）。
+ *   - 慢跑（走路）：四項指標＋「地面濕滑」：past ≥ 2 mm → 至少黃燈（只有黃燈）。點位若標記 covered === true，地面濕滑不計入（其餘項目不受遮雨影響）。
  *   - 籃球：PM2.5 與體感溫度門檻相同。
  *       露天球場（covered 為 false 或 null）：降雨機率門檻相同；另加「地面濕滑」：past ≥ 0.5 mm → 至少黃燈（只有黃燈）。
  *       有遮雨棚（covered === true）：過去降雨、紫外線不計入燈號（ignored），也不算資料缺失；降雨機率 > 30% 為黃燈（上限黃燈，不會變紅）；PM2.5、體感溫度照原門檻。
  * 輸出：{
  *   status:  'green' | 'yellow' | 'red' | 'unknown'（計入燈號的項目全缺 → 資料不足）,
- *   levels:  { pm25, rain, uvi, feels[, wet] }（各單項燈號，缺值與不計入者為 null；wet 只在籃球露天球場出現）,
+ *   levels:  { pm25, rain, uvi, feels[, wet] }（各單項燈號，缺值與不計入者為 null；wet 在有遮雨棚的點位不出現）,
  *   primary: { key, level, direction } | null（造成最高風險的指標；全綠或資料不足時為 null；
  *            direction 僅體感溫度使用：'hot' / 'cold'）,
  *   missing: 缺值指標 key 陣列, ignored: 不計入燈號的指標 key 陣列, partial: 是否「部分資料暫缺」,
@@ -1867,15 +1868,15 @@ function evaluate(values, ctx = {}) {
   const sport = ctx.sport === 'basketball' ? 'basketball' : 'running';
   const covered = ctx.covered === true ? true : ctx.covered === false ? false : null;
   const sheltered = sport === 'basketball' && covered === true;
-  const ignored = sheltered ? ['uvi', 'wet'] : [];
-  const keys = EVAL_ORDER.filter((k) => (k === 'wet' ? sport === 'basketball' : true));
+  const ignored = sheltered ? ['uvi', 'wet'] : covered === true ? ['wet'] : [];
+  const keys = EVAL_ORDER;
   const levels = {}, missing = [], counted = [];
   let primary = null;
   for (const key of keys) {
     if (ignored.includes(key)) { if (key !== 'wet') levels[key] = null; continue; }
     counted.push(key);
     const v = values ? (key === 'wet' ? values.past : values[key]) : undefined;
-    let lv = key === 'wet' ? classifyWet(v) : classifyIndicator(key, v);
+    let lv = key === 'wet' ? classifyWet(v, sport) : classifyIndicator(key, v);
     if (sheltered && key === 'rain' && lv === 'red') lv = 'yellow'; // 有遮雨棚：降雨最高只到黃燈（提醒，不否決）
     levels[key] = lv;
     if (lv === null) { missing.push(key); continue; }
@@ -1888,10 +1889,10 @@ function evaluate(values, ctx = {}) {
   return { status, levels, primary, missing, ignored, partial: missing.length > 0 && status !== 'unknown', sport, covered };
 }
 
-/** 地面濕滑分級：過去 3 小時降雨量（mm）≥ 0.5 → 黃燈，否則綠燈；缺值為 null。 */
-function classifyWet(mm) {
+/** 地面濕滑分級：過去 3 小時降雨量（mm）≥ 該運動的門檻（籃球 0.5、慢跑 2）→ 黃燈，否則綠燈；缺值為 null。sport 預設籃球。 */
+function classifyWet(mm, sport = 'basketball') {
   if (mm === null || mm === undefined || !Number.isFinite(mm)) return null;
-  return mm >= WET_MM ? 'yellow' : 'green';
+  return mm >= (WET_MM_BY_SPORT[sport] ?? WET_MM) ? 'yellow' : 'green';
 }
 
 /** 依主因產生一句白話行動建議 */
@@ -1974,8 +1975,30 @@ function runTests() {
   // ---- 階段 E：籃球專屬判定（跑步規則不變）----
   {
     const bb = (v, covered = false) => evaluate({ ...ok, past: 0, ...v }, { sport: 'basketball', covered });
-    t('跑步：不看過去降雨（past 20 mm 仍綠）', evaluate({ ...ok, past: 20 }, { sport: 'running', covered: false }).status, 'green');
-    t('跑步：判定項目與階段 D 之前相同（levels 只有四項）', Object.keys(evaluate(ok).levels).join(), 'pm25,rain,uvi,feels');
+    // 慢跑的地面濕滑：門檻 2 mm（籃球 0.5 mm）
+    const rn = (v, covered = null) => evaluate({ ...ok, past: 0, ...v }, { sport: 'running', covered });
+    [[0, 'green'], [0.5, 'green'], [1.99, 'green'], [2, 'yellow'], [2.01, 'yellow'], [20, 'yellow']]
+      .forEach(([mm, e]) => t(`跑步：過去 3 小時降雨 ${mm} mm → ${e}`, rn({ past: mm }).status, e));
+    t('跑步：門檻常數（慢跑 2 mm、籃球 0.5 mm）', `${WET_MM_BY_SPORT.running}|${WET_MM_BY_SPORT.basketball}|${WET_MM}`, '2|0.5|0.5');
+    t('跑步：地面濕滑最高只有黃燈（降雨 50 mm 也不是紅）', `${rn({ past: 50 }).levels.wet}|${rn({ past: 50 }).status}`, 'yellow|yellow');
+    t('跑步：同樣 1 mm，慢跑綠燈、籃球露天黃燈', `${rn({ past: 1 }).status}|${evaluate({ ...ok, past: 1 }, { sport: 'basketball', covered: false }).status}`, 'green|yellow');
+    t('跑步：判定項目含地面濕滑（levels 五項，順序依主因優先順序）', Object.keys(rn({}).levels).join(), 'pm25,rain,wet,uvi,feels');
+    t('跑步：主因為地面濕滑、建議文字與籃球相同', `${rn({ past: 2 }).primary.key}|${adviceFor(rn({ past: 2 }))}`, 'wet|剛下過雨，地面可能濕滑');
+    t('跑步：covered 為 null（目前位置、搜尋、地圖選點、自訂最愛）也計入地面濕滑', `${rn({ past: 2 }, null).status}|${evaluate({ ...ok, past: 2 }, { sport: 'running' }).status}`, 'yellow|yellow');
+    t('跑步：covered 為 false 計入地面濕滑', rn({ past: 2 }, false).status, 'yellow');
+    t('跑步：點位 covered: true → 地面濕滑不計入（過去 20 mm 仍綠、wet 在 ignored、levels 無 wet）', (() => { const e = rn({ past: 20 }, true); return `${e.status}|${e.ignored.join()}|${'wet' in e.levels}|${e.missing.length}`; })(), 'green|wet|false|0');
+    t('跑步：點位 covered: true → 只有地面濕滑不計入，紫外線與降雨照常（降雨 80 紅、UVI 8 紅）', `${rn({ rain: 80 }, true).status}|${rn({ uvi: 8 }, true).status}|${rn({}, true).ignored.join()}`, 'red|red|wet');
+    t('跑步：過去降雨缺值 → 部分資料暫缺（其餘照常判定）', (() => { const e = evaluate({ ...ok, past: null }, { sport: 'running', covered: null }); return `${e.status}|${e.partial}|${e.missing.join()}`; })(), 'green|true|wet');
+    t('跑步：只有過去降雨有值、其餘都缺 → 依濕滑判定', `${evaluate({ past: 2 }, { sport: 'running' }).status}|${evaluate({ past: 1 }, { sport: 'running' }).status}`, 'yellow|green');
+    t('跑步：全部缺 → 資料不足', evaluate({}, { sport: 'running' }).status, 'unknown');
+    t('跑步：地面濕滑不改變其他指標的判定（PM2.5／降雨／UVI／體感同籃球露天）', [{ pm25: 12.5 }, { pm25: 30.5 }, { rain: 31 }, { rain: 61 }, { uvi: 6 }, { uvi: 8 }, { feels: 31 }, { feels: 34 }].every((v) => rn(v).status === evaluate({ ...ok, past: 0, ...v }, { sport: 'basketball', covered: false }).status), true);
+    // 跑步主因優先順序：PM2.5 > 降雨機率 > 地面濕滑 > 紫外線 > 體感溫度（同燈號）
+    t('跑步優先順序：降雨黃＋濕滑黃 → 降雨', rn({ rain: 40, past: 2 }).primary.key, 'rain');
+    t('跑步優先順序：PM2.5 黃＋濕滑黃 → PM2.5', rn({ pm25: 20, past: 2 }).primary.key, 'pm25');
+    t('跑步優先順序：濕滑黃＋紫外線黃 → 濕滑', rn({ uvi: 6, past: 2 }).primary.key, 'wet');
+    t('跑步優先順序：濕滑黃＋體感黃 → 濕滑', rn({ feels: 31, past: 2 }).primary.key, 'wet');
+    t('跑步優先順序：濕滑黃＋紫外線紅 → 紫外線（紅燈優先）', rn({ uvi: 9, past: 2 }).primary.key, 'uvi');
+    t('跑步：1.99 mm 不觸發、不影響主因（紫外線黃 → 主因 uvi）', rn({ uvi: 6, past: 1.99 }).primary.key, 'uvi');
     t('跑步：有遮雨棚的設定不影響跑步（降雨 80 仍紅）', evaluate({ ...ok, rain: 80 }, { sport: 'running', covered: true }).status, 'red');
     t('跑步：預設 ctx 等同跑步', JSON.stringify(evaluate({ ...ok, rain: 40 })) === JSON.stringify(evaluate({ ...ok, rain: 40 }, { sport: 'running', covered: null })), true);
     // 地面濕滑門檻 0.5 mm
@@ -2012,6 +2035,10 @@ function runTests() {
     // 收合 Sheet 的燈號標籤：主因不在四格內（地面濕滑）時，標籤後加上原因；主因是四格之一時不加字
     const chipOf = (ev) => { const d = document.createElement('div'); d.innerHTML = cardHtml({ title: 'x', sub: '', ev, reading: { pm25: 10, rain: 10, uvi: 3, feels: 24, past: 1 }, closable: false, ref: null }); return d.querySelector('.chip').textContent.trim(); };
     t('標籤：地面濕滑黃燈 → 「建議留意・地面濕滑」', chipOf(bb({ past: 1 })), STATUS_META.yellow.label + '・地面濕滑');
+    t('標籤：慢跑地面濕滑黃燈（≥ 2 mm）→ 「建議留意・地面濕滑」（與籃球相同、不另外加行）', (() => { const e = rn({ past: 2 }); const d = document.createElement('div'); d.innerHTML = cardHtml({ title: 'x', sub: '', ev: e, reading: { pm25: 10, rain: 10, uvi: 3, feels: 24, past: 2 }, closable: false, ref: null }); return `${d.querySelector('.chip').textContent.trim()}|${d.querySelectorAll('.chip-row').length}`; })(), STATUS_META.yellow.label + '・地面濕滑|1');
+    t('標籤：慢跑 1.99 mm 綠燈 → 不加原因', chipOf(rn({ past: 1.99 })), STATUS_META.green.label);
+    t('標籤：慢跑濕滑與 PM2.5 同為黃燈時主因為 PM2.5 → 不加原因', chipOf(rn({ pm25: 20, past: 2 })), STATUS_META.yellow.label);
+    t('資訊卡：慢跑不另外顯示「過去 3 小時降雨」一行（地面濕滑只出現在燈號標籤）', (() => { const d = document.createElement('div'); d.innerHTML = cardHtml({ title: 'x', sub: '', ev: rn({ past: 5 }), reading: { pm25: 10, rain: 10, uvi: 3, feels: 24, past: 5 }, closable: false, ref: null }); return !d.querySelector('.card-past'); })(), true);
     t('標籤：主因是 PM2.5（四格之一）→ 不加原因', chipOf(bb({ pm25: 20 })), STATUS_META.yellow.label);
     t('標籤：濕滑與 PM2.5 同為黃燈時主因為 PM2.5（優先順序）→ 不加原因', chipOf(bb({ pm25: 20, past: 1 })), STATUS_META.yellow.label);
     // 「有遮雨棚」小標籤：同一行（.chip-row 內）、不論燈號都顯示；露天球場與慢跑點位不顯示
@@ -2477,6 +2504,13 @@ function runTests() {
         t('Mock 大雨曝曬：同樣的天氣若為露天（例如新生公園籃球場）是紅燈', evaluate(g, { sport: 'basketball', covered: false }).status, 'red');
         t('Mock 大雨曝曬：天氣數值相同但有遮雨棚 → 資訊卡註明「不受日曬影響」，降雨格顯示黃燈圓點、不再標示「不計入」', (() => { const keepSel = [state.selectedId, state.cardFocus]; const kp = state.sport; setSport('basketball'); selectSpot(22, { pan: false }); const txt = document.querySelector('.js-card').textContent; const c1 = document.querySelector('.js-card'); const okCard = !txt.includes('不受降雨影響') && txt.includes('有遮蔽，不受日曬影響'); setSport(kp); state.selectedId = keepSel[0]; state.cardFocus = keepSel[1]; render(); return okCard; })(), true);
       }
+      // 慢跑加入地面濕滑（2 mm）：三種 Mock 情境的慢跑燈號都不因此改變（與「不計地面濕滑」的結果逐點相同）
+      t(`Mock ${state.dataMode}（慢跑）：20 個點位燈號與不計地面濕滑時完全相同（Mock 慢跑點位無 ≥ 2 mm 且燈號仍為綠的案例）`, visibleSpots('running').every((x) => {
+        const c = spotCtx(x), r = state.readings[x.id];
+        return state.evaluations[x.id].status === evaluate({ ...r, past: 0 }, c).status && evaluate({ ...r, past: null }, c).status === evaluate({ ...r, past: 0 }, c).status;
+      }), true);
+      t('Mock：慢跑點位的過去降雨也是數值（地面濕滑判定用）', visibleSpots('running').every((x) => typeof state.readings[x.id].past === 'number'), true);
+      t('Mock：慢跑點位的判定情境含地面濕滑（levels.wet 有值、無 missing）', visibleSpots('running').every((x) => ['green', 'yellow'].includes(state.evaluations[x.id].levels.wet) && state.evaluations[x.id].missing.length === 0), true);
       t('Mock：籃球場的降雨機率、紫外線、體感、過去降雨都是數值', visibleSpots('basketball').every((x) => ['rain', 'uvi', 'feels', 'past'].every((k) => typeof state.readings[x.id][k] === 'number')), true);
     }
     // 介面：切換運動模式（結束後還原）
@@ -2565,6 +2599,7 @@ function runTests() {
       t('最愛依模式：切回慢跑 → 籃球自選最愛的資訊卡關閉', `${state.cardFocus}|${state.favFocusId}`, 'null|null');
       t('最愛依模式：切回慢跑，清單回到慢跑的最愛', favNames().join(), '大安森林公園,慢跑家');
       t('最愛依模式：切回慢跑，自選地點的天氣仍在（沒有重複查詢、數值不變）', !!state.favReadings[pRun.id], true);
+      t('最愛依模式：慢跑自選地點套用慢跑規則（視為露天、有地面濕滑、門檻 2 mm）', (() => { const e = evaluate({ ...state.favReadings[pRun.id], past: 1.9 }, placeCtx()), e2 = evaluate({ ...state.favReadings[pRun.id], pm25: 10, rain: 0, uvi: 0, feels: 24, past: 2 }, placeCtx()); return `${state.sport}|${e.sport}|${e.covered}|${e.levels.wet}|${e2.status}|${e2.primary && e2.primary.key}`; })(), 'running|running|null|green|yellow|wet');
       t('最愛依模式：各模式清單各自獨立（切換模式後籃球仍只有 2 個）', (() => { setSport('basketball'); const n = favStore.items.length; setSport('running'); return n; })(), 2);
       // 不再自動切換
       selectSpot(21, { pan: false });
@@ -3804,7 +3839,7 @@ function recommendHtml(rec, kind = 'spot') {
    ===================================================================== */
 const LEVEL_TEXT = { green: '良好', yellow: '留意', red: '不建議', none: '無資料', ignored: '不計入燈號' };
 
-/** 籃球模式：過去 3 小時降雨量（模式估計）；有遮雨棚時不計入燈號（仍顯示數值） */
+/** 籃球模式：過去 3 小時降雨量（模式估計）；有遮雨棚時不計入燈號（仍顯示數值）。慢跑同樣判定地面濕滑，但資訊卡不多這一行（只在燈號標籤標示原因） */
 function pastRainHtml(ev, reading) {
   if (!ev || ev.sport !== 'basketball') return '';
   const v = reading ? reading.past : null;
